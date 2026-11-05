@@ -53,7 +53,7 @@ export class WorklogWelding extends WorklogBase {
   // ===== B. 생산 정보 (Production Info) =====
 
   // 프리웰딩
-  @Column({ type: 'varchar', length: 20, nullable: true })
+  @Column({ type: 'varchar', length: 100, nullable: true })
   preWeldingJrNumber: string;
 
   @Column({ type: 'smallint', nullable: true })
@@ -69,7 +69,7 @@ export class WorklogWelding extends WorklogBase {
   preWeldingDefectRemark: string;
 
   // 메인웰딩
-  @Column({ type: 'varchar', length: 20, nullable: true })
+  @Column({ type: 'varchar', length: 100, nullable: true })
   mainWeldingJrNumber: string;
 
   @Column({ type: 'smallint', nullable: true })
@@ -85,7 +85,7 @@ export class WorklogWelding extends WorklogBase {
   mainWeldingDefectRemark: string;
 
   // 하이팟2
-  @Column({ type: 'varchar', length: 20, nullable: true })
+  @Column({ type: 'varchar', length: 100, nullable: true })
   hipot2JrNumber: string;
 
   @Column({ type: 'smallint', nullable: true })
@@ -101,7 +101,7 @@ export class WorklogWelding extends WorklogBase {
   hipot2DefectRemark: string;
 
   // 테이핑
-  @Column({ type: 'varchar', length: 20, nullable: true })
+  @Column({ type: 'varchar', length: 100, nullable: true })
   tapingJrNumber: string;
 
   @Column({ type: 'smallint', nullable: true })

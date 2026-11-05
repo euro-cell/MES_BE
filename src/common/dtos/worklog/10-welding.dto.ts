@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsNumber } from 'class-validator';
+import { IsString, IsOptional, IsNumber, MaxLength } from 'class-validator';
 import { PartialType } from '@nestjs/swagger';
 import { BaseWorklogDto, BaseWorklogListResponseDto } from './00-base-worklog.dto';
 
@@ -85,6 +85,7 @@ export class CreateWeldingWorklogDto extends BaseWorklogDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(100, { message: '프리웰딩 JR 번호는 100자 이하여야 합니다.' })
   preWeldingJrNumber?: string;
 
   @ApiPropertyOptional()
@@ -116,6 +117,7 @@ export class CreateWeldingWorklogDto extends BaseWorklogDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(100, { message: '메인웰딩 JR 번호는 100자 이하여야 합니다.' })
   mainWeldingJrNumber?: string;
 
   @ApiPropertyOptional()
@@ -147,6 +149,7 @@ export class CreateWeldingWorklogDto extends BaseWorklogDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(100, { message: '하이팟2 JR 번호는 100자 이하여야 합니다.' })
   hipot2JrNumber?: string;
 
   @ApiPropertyOptional()
@@ -178,6 +181,7 @@ export class CreateWeldingWorklogDto extends BaseWorklogDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(100, { message: '테이핑 JR 번호는 100자 이하여야 합니다.' })
   tapingJrNumber?: string;
 
   @ApiPropertyOptional()
