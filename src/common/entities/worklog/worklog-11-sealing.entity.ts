@@ -23,7 +23,7 @@ export class WorklogSealing extends WorklogBase {
   // ===== B. 생산 정보 (Production Info) =====
 
   // 탑
-  @Column({ type: 'varchar', length: 20, nullable: true })
+  @Column({ type: 'varchar', length: 100, nullable: true })
   topJrNumber: string;
 
   @Column({ type: 'smallint', nullable: true })
@@ -42,7 +42,7 @@ export class WorklogSealing extends WorklogBase {
   topDefectRate: number;
 
   // 사이드
-  @Column({ type: 'varchar', length: 20, nullable: true })
+  @Column({ type: 'varchar', length: 100, nullable: true })
   sideJrNumber: string;
 
   @Column({ type: 'smallint', nullable: true })
@@ -61,7 +61,7 @@ export class WorklogSealing extends WorklogBase {
   sideDefectRate: number;
 
   // 하이팟3
-  @Column({ type: 'varchar', length: 20, nullable: true })
+  @Column({ type: 'varchar', length: 100, nullable: true })
   hipot3JrNumber: string;
 
   @Column({ type: 'smallint', nullable: true })

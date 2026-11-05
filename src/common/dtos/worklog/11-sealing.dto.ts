@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsNumber } from 'class-validator';
+import { IsString, IsOptional, IsNumber, MaxLength } from 'class-validator';
 import { PartialType } from '@nestjs/swagger';
 import { BaseWorklogDto, BaseWorklogListResponseDto } from './00-base-worklog.dto';
 
@@ -37,6 +37,7 @@ export class CreateSealingWorklogDto extends BaseWorklogDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(100, { message: '탑 JR 번호는 100자 이하여야 합니다.' })
   topJrNumber?: string;
 
   @ApiPropertyOptional()
@@ -68,6 +69,7 @@ export class CreateSealingWorklogDto extends BaseWorklogDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(100, { message: '사이드 JR 번호는 100자 이하여야 합니다.' })
   sideJrNumber?: string;
 
   @ApiPropertyOptional()
@@ -99,6 +101,7 @@ export class CreateSealingWorklogDto extends BaseWorklogDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(100, { message: '하이팟3 JR 번호는 100자 이하여야 합니다.' })
   hipot3JrNumber?: string;
 
   @ApiPropertyOptional()
