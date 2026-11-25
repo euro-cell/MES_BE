@@ -1,0 +1,369 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import * as path from 'path';
+import * as ExcelJS from 'exceljs';
+import { formatCellNumber } from './xlsx-number-format.util';
+import {
+  Proto4Border,
+  Proto4Cell,
+  Proto4CellKind,
+  Proto4CellStyle,
+  Proto4Merge,
+  Proto4Run,
+  Proto4Sheet,
+  Proto4Workbook,
+} from './iqc-proto4.types';
+
+interface ThemeFonts {
+  latin: string;
+  hangul: string;
+}
+
+interface ThemeInfo {
+  colors: string[];
+  minor: ThemeFonts;
+  major: ThemeFonts;
+}
+
+const FALLBACK_KOREAN_FONT = '맑은 고딕';
+const THEME_COLOR_ORDER = [
+  'lt1',
+  'dk1',
+  'lt2',
+  'dk2',
+  'accent1',
+  'accent2',
+  'accent3',
+  'accent4',
+  'accent5',
+  'accent6',
+  'hlink',
+  'folHlink',
+];
+const INDEXED_COLORS = [
+  '000000',
+  'FFFFFF',
+  'FF0000',
+  '00FF00',
+  '0000FF',
+  'FFFF00',
+  'FF00FF',
+  '00FFFF',
+  '000000',
+  'FFFFFF',
+  'FF0000',
+  '00FF00',
+  '0000FF',
+  'FFFF00',
+  'FF00FF',
+  '00FFFF',
+];
+const DEFAULT_COL_WIDTH_CHARS = 8.43;
+const DEFAULT_ROW_HEIGHT_PT = 15;
+
+function fixLatin1FileName(originalName: string): string {
+  const fixed = Buffer.from(originalName, 'latin1').toString('utf-8');
+  return fixed.includes('�') ? originalName : fixed;
+}
+
+function parseThemeFonts(xml: string, tag: 'minorFont' | 'majorFont'): ThemeFonts {
+  const block = xml.match(new RegExp(`<a:${tag}>([\\s\\S]*?)</a:${tag}>`))?.[1] ?? '';
+  const latin = block.match(/<a:latin[^>]*typeface="([^"]*)"/)?.[1] ?? '';
+  const hangul = block.match(/<a:font[^>]*script="Hang"[^>]*typeface="([^"]*)"/)?.[1] ?? '';
+  return { latin, hangul };
+}
+
+function parseTheme(xml: string | undefined): ThemeInfo {
+  const empty: ThemeInfo = {
+    colors: [],
+    minor: { latin: 'Calibri', hangul: FALLBACK_KOREAN_FONT },
+    major: { latin: 'Calibri', hangul: FALLBACK_KOREAN_FONT },
+  };
+  if (!xml) return empty;
+
+  const byName: Record<string, string> = {};
+  const scheme = xml.match(/<a:clrScheme[^>]*>([\s\S]*?)<\/a:clrScheme>/)?.[1] ?? '';
+  for (const name of THEME_COLOR_ORDER) {
+    const m = scheme.match(new RegExp(`<a:${name}>\\s*<a:(?:sysClr[^>]*lastClr|srgbClr[^>]*val)="([0-9A-Fa-f]{6})"`));
+    if (m) byName[name] = m[1];
+  }
+
+  return {
+    colors: THEME_COLOR_ORDER.map((n) => byName[n] ?? '000000'),
+    minor: parseThemeFonts(xml, 'minorFont'),
+    major: parseThemeFonts(xml, 'majorFont'),
+  };
+}
+
+function applyTint(hex: string, tint: number): string {
+  const r = parseInt(hex.slice(0, 2), 16) / 255;
+  const g = parseInt(hex.slice(2, 4), 16) / 255;
+  const b = parseInt(hex.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  let l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h /= 6;
+  }
+  l = tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint;
+
+  const hue = (p: number, q: number, t: number) => {
+    let x = t;
+    if (x < 0) x += 1;
+    if (x > 1) x -= 1;
+    if (x < 1 / 6) return p + (q - p) * 6 * x;
+    if (x < 1 / 2) return q;
+    if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6;
+    return p;
+  };
+  let rr = l;
+  let gg = l;
+  let bb = l;
+  if (s !== 0) {
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    rr = hue(p, q, h + 1 / 3);
+    gg = hue(p, q, h);
+    bb = hue(p, q, h - 1 / 3);
+  }
+  const toHex = (n: number) =>
+    Math.round(n * 255)
+      .toString(16)
+      .padStart(2, '0');
+  return `${toHex(rr)}${toHex(gg)}${toHex(bb)}`;
+}
+
+interface XlsxColor {
+  argb?: string;
+  theme?: number;
+  tint?: number;
+  indexed?: number;
+}
+
+// ExcelJS 타입 정의에는 tint/indexed가 빠져 있지만 런타임 객체에는 존재한다.
+function resolveColor(input: unknown, theme: ThemeInfo): string | null {
+  const color = input as XlsxColor | undefined;
+  if (!color) return null;
+  if (color.argb) return `#${color.argb.slice(-6)}`;
+  if (color.theme !== undefined) {
+    const base = theme.colors[color.theme];
+    if (!base) return null;
+    return `#${color.tint ? applyTint(base, color.tint) : base}`;
+  }
+  if (color.indexed !== undefined) {
+    const hex = INDEXED_COLORS[color.indexed];
+    return hex ? `#${hex}` : null;
+  }
+  return null;
+}
+
+function buildFontFamily(font: Partial<ExcelJS.Font> | undefined, theme: ThemeInfo): string {
+  const scheme = font?.scheme;
+  const themeFonts = scheme === 'major' ? theme.major : scheme === 'minor' ? theme.minor : null;
+  const names = themeFonts ? [themeFonts.latin, themeFonts.hangul] : [font?.name ?? theme.minor.latin];
+  names.push(FALLBACK_KOREAN_FONT);
+  const unique = [...new Set(names.filter(Boolean))];
+  return `${unique.map((n) => `'${n.replace(/'/g, '')}'`).join(', ')}, sans-serif`;
+}
+
+function mapBorder(border: Partial<ExcelJS.Border> | undefined, theme: ThemeInfo): Proto4Border | null {
+  if (!border?.style) return null;
+  return { style: border.style, color: resolveColor(border.color, theme) ?? '#000000' };
+}
+
+function columnIndexFromLetters(letters: string): number {
+  let n = 0;
+  for (const ch of letters.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n;
+}
+
+function parseMergeRange(range: string): Proto4Merge | null {
+  const m = range.match(/^([A-Za-z]+)(\d+):([A-Za-z]+)(\d+)$/);
+  if (!m) return null;
+  const c1 = columnIndexFromLetters(m[1]);
+  const r1 = Number(m[2]);
+  const c2 = columnIndexFromLetters(m[3]);
+  const r2 = Number(m[4]);
+  return { r: r1 - 1, c: c1 - 1, rowSpan: r2 - r1 + 1, colSpan: c2 - c1 + 1 };
+}
+
+function valueToText(value: ExcelJS.CellValue, numFmt: string | undefined): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return formatCellNumber(value, numFmt);
+  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
+  if (value instanceof Date) return formatCellNumber(value, numFmt);
+  if ('richText' in value) return value.richText.map((r) => r.text).join('');
+  if ('error' in value) return String(value.error);
+  if ('formula' in value || 'sharedFormula' in value) {
+    return valueToText((value as ExcelJS.CellFormulaValue).result, numFmt);
+  }
+  if ('hyperlink' in value) {
+    const text: unknown = value.text;
+    if (typeof text === 'string') return text;
+    if (typeof text === 'object' && text !== null && 'richText' in text) {
+      return (text as ExcelJS.CellRichTextValue).richText.map((r) => r.text).join('');
+    }
+    return '';
+  }
+  return '';
+}
+
+function valueKind(value: ExcelJS.CellValue): Proto4CellKind {
+  if (typeof value === 'number' || value instanceof Date) return 'n';
+  if (typeof value === 'boolean') return 'c';
+  if (value && typeof value === 'object') {
+    if ('error' in value) return 'c';
+    if ('formula' in value || 'sharedFormula' in value) return valueKind(value.result);
+  }
+  return 's';
+}
+
+function richTextRuns(value: ExcelJS.CellValue, theme: ThemeInfo): Proto4Run[] | undefined {
+  if (!value || typeof value !== 'object' || value instanceof Date || !('richText' in value)) return undefined;
+  return value.richText.map((run) => {
+    const font = run.font;
+    const out: Proto4Run = { t: run.text };
+    if (font?.bold) out.b = true;
+    if (font?.italic) out.i = true;
+    if (font?.underline) out.u = true;
+    if (font?.strike) out.st = true;
+    if (font?.size) out.size = font.size;
+    const color = resolveColor(font?.color, theme);
+    if (color) out.color = color;
+    return out;
+  });
+}
+
+@Injectable()
+export class IqcProto4Service {
+  async uploadAndParse(file: Express.Multer.File): Promise<{ workbook: Proto4Workbook; fileName: string }> {
+    if (!file) {
+      throw new BadRequestException('업로드된 파일이 없습니다.');
+    }
+    const fileName = fixLatin1FileName(file.originalname);
+    if (path.extname(fileName).toLowerCase() !== '.xlsx') {
+      throw new BadRequestException('xlsx 파일만 업로드할 수 있습니다.');
+    }
+
+    const wb = new ExcelJS.Workbook();
+    try {
+      await wb.xlsx.load(file.buffer as unknown as ExcelJS.Buffer);
+    } catch {
+      throw new BadRequestException('xlsx 파일을 읽을 수 없습니다.');
+    }
+
+    const themes = (wb as unknown as { _themes?: Record<string, string> })._themes;
+    const theme = parseTheme(themes?.theme1);
+
+    const styles: Proto4CellStyle[] = [];
+    const styleIndex = new Map<string, number>();
+    const internStyle = (style: Proto4CellStyle): number => {
+      const key = JSON.stringify(style);
+      const found = styleIndex.get(key);
+      if (found !== undefined) return found;
+      styles.push(style);
+      styleIndex.set(key, styles.length - 1);
+      return styles.length - 1;
+    };
+
+    const sheets = wb.worksheets.map((ws) => this.parseSheet(ws, theme, internStyle));
+    return { workbook: { styles, sheets }, fileName };
+  }
+
+  private parseSheet(ws: ExcelJS.Worksheet, theme: ThemeInfo, internStyle: (s: Proto4CellStyle) => number): Proto4Sheet {
+    const cells: Proto4Cell[] = [];
+
+    const mergeRanges = ((ws.model as unknown as { merges?: string[] }).merges ?? [])
+      .map(parseMergeRange)
+      .filter((m): m is Proto4Merge => m !== null);
+    const mergeByMaster = new Map(mergeRanges.map((m) => [`${m.r},${m.c}`, m]));
+
+    // 병합 영역의 오른쪽/아래 테두리는 마스터가 아니라 가장자리 셀에 저장되어 있다.
+    const edgeBorder = (r: number, c: number, side: 'top' | 'right' | 'bottom' | 'left') =>
+      mapBorder(ws.getCell(r + 1, c + 1).style.border?.[side], theme);
+
+    ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        if (cell.master !== cell) return;
+
+        const text = valueToText(cell.value, cell.numFmt);
+        const style = cell.style ?? {};
+        const fill = style.fill?.type === 'pattern' && style.fill.pattern === 'solid' ? resolveColor(style.fill.fgColor, theme) : null;
+        const merge = mergeByMaster.get(`${rowNumber - 1},${colNumber - 1}`);
+        const borderTop = mapBorder(style.border?.top, theme);
+        const borderLeft = mapBorder(style.border?.left, theme);
+        const borderRight = (merge && edgeBorder(merge.r, merge.c + merge.colSpan - 1, 'right')) || mapBorder(style.border?.right, theme);
+        const borderBottom =
+          (merge && edgeBorder(merge.r + merge.rowSpan - 1, merge.c, 'bottom')) || mapBorder(style.border?.bottom, theme);
+        const hasVisualStyle = fill || borderTop || borderRight || borderBottom || borderLeft;
+        if (text === '' && !hasVisualStyle) return;
+
+        const font = style.font;
+        const s = internStyle({
+          fontFamily: buildFontFamily(font, theme),
+          fontSize: font?.size ?? 11,
+          bold: !!font?.bold,
+          italic: !!font?.italic,
+          underline: !!font?.underline,
+          strike: !!font?.strike,
+          color: resolveColor(font?.color, theme) ?? '#000000',
+          fill,
+          borderTop,
+          borderRight,
+          borderBottom,
+          borderLeft,
+          align: style.alignment?.horizontal ?? null,
+          vAlign: style.alignment?.vertical ?? null,
+          wrap: !!style.alignment?.wrapText,
+        });
+        const out: Proto4Cell = { r: rowNumber - 1, c: colNumber - 1, v: text, s, k: valueKind(cell.value) };
+        const runs = richTextRuns(cell.value, theme);
+        if (runs) out.runs = runs;
+        cells.push(out);
+      });
+    });
+
+    let rowCount = 0;
+    let colCount = 0;
+    for (const c of cells) {
+      rowCount = Math.max(rowCount, c.r + 1);
+      colCount = Math.max(colCount, c.c + 1);
+    }
+    for (const m of mergeRanges) {
+      rowCount = Math.max(rowCount, m.r + m.rowSpan);
+      colCount = Math.max(colCount, m.c + m.colSpan);
+    }
+
+    const defaultColWidth = ws.properties.defaultColWidth ?? DEFAULT_COL_WIDTH_CHARS;
+    const colWidths: number[] = [];
+    for (let c = 1; c <= colCount; c++) {
+      const col = ws.getColumn(c);
+      colWidths.push(col.hidden ? 0 : Math.round((col.width ?? defaultColWidth) * 7 + 5));
+    }
+
+    const defaultRowHeight = ws.properties.defaultRowHeight ?? DEFAULT_ROW_HEIGHT_PT;
+    const rowHeights: number[] = [];
+    for (let r = 1; r <= rowCount; r++) {
+      const row = ws.findRow(r);
+      rowHeights.push(row?.hidden ? 0 : Math.round(((row?.height ?? defaultRowHeight) * 96) / 72));
+    }
+
+    return {
+      name: ws.name,
+      hidden: ws.state !== 'visible',
+      rowCount,
+      colCount,
+      colWidths,
+      rowHeights,
+      merges: mergeRanges,
+      cells,
+    };
+  }
+}
