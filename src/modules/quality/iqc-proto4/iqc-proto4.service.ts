@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import * as path from 'path';
 import * as ExcelJS from 'exceljs';
 import { formatCellNumber } from './xlsx-number-format.util';
+import { ChartContext, parseXlsxCharts } from './xlsx-chart.util';
 import {
   Proto4Border,
   Proto4Cell,
@@ -244,6 +245,41 @@ function richTextRuns(value: ExcelJS.CellValue, theme: ThemeInfo): Proto4Run[] |
   });
 }
 
+/** 열/행 번호를 시트 좌상단 기준 px로 바꾼다. 데이터 범위 밖의 열/행은 기본 크기로 계산한다. */
+function sheetPositions(ws: ExcelJS.Worksheet, sheet: Proto4Sheet) {
+  const defaultColPx = Math.round((ws.properties.defaultColWidth ?? DEFAULT_COL_WIDTH_CHARS) * 7 + 5);
+  const defaultRowPx = Math.round(((ws.properties.defaultRowHeight ?? DEFAULT_ROW_HEIGHT_PT) * 96) / 72);
+  const sum = (sizes: number[], count: number, fallback: number) => {
+    let total = 0;
+    for (let i = 0; i < count; i++) total += sizes[i] ?? fallback;
+    return total;
+  };
+  return {
+    colX: (col: number) => sum(sheet.colWidths, col, defaultColPx),
+    rowY: (row: number) => sum(sheet.rowHeights, row, defaultRowPx),
+  };
+}
+
+/** 차트 데이터 참조(Sheet!$A$1:$A$5, 괄호로 묶인 여러 범위)의 셀 값을 읽는다. */
+function readRef(wb: ExcelJS.Workbook, formula: string): ReturnType<ChartContext['readRef']> {
+  const refs = formula.matchAll(/('(?:[^']|'')+'|[^'!,()]+)!\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?/g);
+  const out: ReturnType<ChartContext['readRef']> = [];
+  for (const [, rawName, c1, r1, c2, r2] of refs) {
+    const ws = wb.getWorksheet(rawName.replace(/^'|'$/g, '').replace(/''/g, "'"));
+    if (!ws) continue;
+    for (let r = Number(r1); r <= Number(r2 ?? r1); r++) {
+      for (let c = columnIndexFromLetters(c1); c <= columnIndexFromLetters(c2 ?? c1); c++) {
+        const cell = ws.getCell(r, c);
+        const raw = cell.value;
+        const value =
+          raw && typeof raw === 'object' && ('formula' in raw || 'sharedFormula' in raw) ? (raw as ExcelJS.CellFormulaValue).result : raw;
+        out.push({ text: valueToText(raw, cell.numFmt), num: typeof value === 'number' ? value : null });
+      }
+    }
+  }
+  return out;
+}
+
 @Injectable()
 export class IqcProto4Service {
   async uploadAndParse(file: Express.Multer.File): Promise<{ workbook: Proto4Workbook; fileName: string }> {
@@ -283,6 +319,24 @@ export class IqcProto4Service {
     const imageIndex = new Map<string, number>();
     wb.worksheets.forEach((ws, i) => {
       sheets[i].images = this.parseImages(ws, sheets[i], wb, images, imageIndex);
+    });
+
+    const charts = await parseXlsxCharts(file.buffer, {
+      themeColors: theme.colors,
+      readRef: (formula) => readRef(wb, formula),
+      formatNumber: formatCellNumber,
+    });
+    wb.worksheets.forEach((ws, i) => {
+      const place = sheetPositions(ws, sheets[i]);
+      sheets[i].charts = (charts.get(ws.name) ?? []).flatMap(({ anchor, chart }) => {
+        const { from, to, ext } = anchor;
+        const x = place.colX(from.col) + from.colOff / EMU_PER_PX;
+        const y = place.rowY(from.row) + from.rowOff / EMU_PER_PX;
+        const w = to ? place.colX(to.col) + to.colOff / EMU_PER_PX - x : (ext?.cx ?? 0) / EMU_PER_PX;
+        const h = to ? place.rowY(to.row) + to.rowOff / EMU_PER_PX - y : (ext?.cy ?? 0) / EMU_PER_PX;
+        if (w <= 0 || h <= 0) return [];
+        return [{ ...chart, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }];
+      });
     });
     return { workbook: { styles, images, sheets }, fileName };
   }
@@ -375,6 +429,7 @@ export class IqcProto4Service {
       merges: mergeRanges,
       cells,
       images: [],
+      charts: [],
     };
   }
 
@@ -385,19 +440,7 @@ export class IqcProto4Service {
     images: string[],
     imageIndex: Map<string, number>,
   ): Proto4Image[] {
-    // 시트 데이터 범위 밖의 열/행은 기본 크기로 계산한다.
-    const defaultColPx = Math.round((ws.properties.defaultColWidth ?? DEFAULT_COL_WIDTH_CHARS) * 7 + 5);
-    const defaultRowPx = Math.round(((ws.properties.defaultRowHeight ?? DEFAULT_ROW_HEIGHT_PT) * 96) / 72);
-    const colX = (col: number): number => {
-      let x = 0;
-      for (let i = 0; i < col; i++) x += sheet.colWidths[i] ?? defaultColPx;
-      return x;
-    };
-    const rowY = (row: number): number => {
-      let y = 0;
-      for (let i = 0; i < row; i++) y += sheet.rowHeights[i] ?? defaultRowPx;
-      return y;
-    };
+    const { colX, rowY } = sheetPositions(ws, sheet);
 
     const out: Proto4Image[] = [];
     for (const item of ws.getImages()) {
