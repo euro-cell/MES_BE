@@ -7,6 +7,7 @@ import {
   Proto4Cell,
   Proto4CellKind,
   Proto4CellStyle,
+  Proto4Image,
   Proto4Merge,
   Proto4Run,
   Proto4Sheet,
@@ -59,6 +60,8 @@ const INDEXED_COLORS = [
 ];
 const DEFAULT_COL_WIDTH_CHARS = 8.43;
 const DEFAULT_ROW_HEIGHT_PT = 15;
+const EMU_PER_PX = 9525;
+const IMAGE_MIME: Record<string, string> = { png: 'image/png', jpeg: 'image/jpeg', jpg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp' };
 
 function fixLatin1FileName(originalName: string): string {
   const fixed = Buffer.from(originalName, 'latin1').toString('utf-8');
@@ -274,7 +277,14 @@ export class IqcProto4Service {
     };
 
     const sheets = wb.worksheets.map((ws) => this.parseSheet(ws, theme, internStyle));
-    return { workbook: { styles, sheets }, fileName };
+
+    // 통합문서 이미지는 한 번만 data URI로 담고 시트에서는 인덱스로 참조한다.
+    const images: string[] = [];
+    const imageIndex = new Map<string, number>();
+    wb.worksheets.forEach((ws, i) => {
+      sheets[i].images = this.parseImages(ws, sheets[i], wb, images, imageIndex);
+    });
+    return { workbook: { styles, images, sheets }, fileName };
   }
 
   private parseSheet(ws: ExcelJS.Worksheet, theme: ThemeInfo, internStyle: (s: Proto4CellStyle) => number): Proto4Sheet {
@@ -364,6 +374,67 @@ export class IqcProto4Service {
       rowHeights,
       merges: mergeRanges,
       cells,
+      images: [],
     };
+  }
+
+  private parseImages(
+    ws: ExcelJS.Worksheet,
+    sheet: Proto4Sheet,
+    wb: ExcelJS.Workbook,
+    images: string[],
+    imageIndex: Map<string, number>,
+  ): Proto4Image[] {
+    // 시트 데이터 범위 밖의 열/행은 기본 크기로 계산한다.
+    const defaultColPx = Math.round((ws.properties.defaultColWidth ?? DEFAULT_COL_WIDTH_CHARS) * 7 + 5);
+    const defaultRowPx = Math.round(((ws.properties.defaultRowHeight ?? DEFAULT_ROW_HEIGHT_PT) * 96) / 72);
+    const colX = (col: number): number => {
+      let x = 0;
+      for (let i = 0; i < col; i++) x += sheet.colWidths[i] ?? defaultColPx;
+      return x;
+    };
+    const rowY = (row: number): number => {
+      let y = 0;
+      for (let i = 0; i < row; i++) y += sheet.rowHeights[i] ?? defaultRowPx;
+      return y;
+    };
+
+    const out: Proto4Image[] = [];
+    for (const item of ws.getImages()) {
+      const media = wb.getImage(Number(item.imageId));
+      const mime = media ? IMAGE_MIME[media.extension] : undefined;
+      let idx = -1;
+      if (media?.buffer && mime) {
+        const key = item.imageId;
+        const found = imageIndex.get(key);
+        if (found !== undefined) idx = found;
+        else {
+          images.push(`data:${mime};base64,${Buffer.from(media.buffer).toString('base64')}`);
+          idx = images.length - 1;
+          imageIndex.set(key, idx);
+        }
+      }
+      if (idx < 0) continue;
+
+      const range = item.range as unknown as {
+        tl: { nativeCol: number; nativeRow: number; nativeColOff: number; nativeRowOff: number };
+        br?: { nativeCol: number; nativeRow: number; nativeColOff: number; nativeRowOff: number };
+        ext?: { width: number; height: number };
+      };
+      const x = colX(range.tl.nativeCol) + range.tl.nativeColOff / EMU_PER_PX;
+      const y = rowY(range.tl.nativeRow) + range.tl.nativeRowOff / EMU_PER_PX;
+      let w: number;
+      let h: number;
+      if (range.br) {
+        w = colX(range.br.nativeCol) + range.br.nativeColOff / EMU_PER_PX - x;
+        h = rowY(range.br.nativeRow) + range.br.nativeRowOff / EMU_PER_PX - y;
+      } else if (range.ext) {
+        w = range.ext.width;
+        h = range.ext.height;
+      } else continue;
+      if (w <= 0 || h <= 0) continue;
+      out.push({ img: idx, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
+    }
+    return out;
   }
 }
