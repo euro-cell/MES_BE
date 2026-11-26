@@ -62,6 +62,9 @@ const INDEXED_COLORS = [
 const DEFAULT_COL_WIDTH_CHARS = 8.43;
 const DEFAULT_ROW_HEIGHT_PT = 15;
 const EMU_PER_PX = 9525;
+// General 서식 숫자를 열에 맞출 때 쓰는 어림값. 숫자 한 글자 폭(11pt)과 셀 안쪽 여백.
+const DIGIT_PX_AT_11PT = 7.5;
+const CELL_INSET_PX = 6;
 const IMAGE_MIME: Record<string, string> = { png: 'image/png', jpeg: 'image/jpeg', jpg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp' };
 
 function fixLatin1FileName(originalName: string): string {
@@ -197,16 +200,22 @@ function parseMergeRange(range: string): Proto4Merge | null {
   return { r: r1 - 1, c: c1 - 1, rowSpan: r2 - r1 + 1, colSpan: c2 - c1 + 1 };
 }
 
-function valueToText(value: ExcelJS.CellValue, numFmt: string | undefined): string {
+// ExcelJS의 cell.value는 0, '', false인 수식 결과를 버린다. cell.result에는 남아 있다.
+function cellValue(cell: ExcelJS.Cell): ExcelJS.CellValue {
+  if (cell.type !== ExcelJS.ValueType.Formula) return cell.value;
+  return { ...(cell.value as ExcelJS.CellFormulaValue), result: cell.result as ExcelJS.CellFormulaValue['result'] };
+}
+
+function valueToText(value: ExcelJS.CellValue, numFmt: string | undefined, maxChars?: number): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'string') return value;
-  if (typeof value === 'number') return formatCellNumber(value, numFmt);
+  if (typeof value === 'number') return formatCellNumber(value, numFmt, maxChars);
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
   if (value instanceof Date) return formatCellNumber(value, numFmt);
   if ('richText' in value) return value.richText.map((r) => r.text).join('');
   if ('error' in value) return String(value.error);
   if ('formula' in value || 'sharedFormula' in value) {
-    return valueToText((value as ExcelJS.CellFormulaValue).result, numFmt);
+    return valueToText((value as ExcelJS.CellFormulaValue).result, numFmt, maxChars);
   }
   if ('hyperlink' in value) {
     const text: unknown = value.text;
@@ -270,7 +279,7 @@ function readRef(wb: ExcelJS.Workbook, formula: string): ReturnType<ChartContext
     for (let r = Number(r1); r <= Number(r2 ?? r1); r++) {
       for (let c = columnIndexFromLetters(c1); c <= columnIndexFromLetters(c2 ?? c1); c++) {
         const cell = ws.getCell(r, c);
-        const raw = cell.value;
+        const raw = cellValue(cell);
         const value =
           raw && typeof raw === 'object' && ('formula' in raw || 'sharedFormula' in raw) ? (raw as ExcelJS.CellFormulaValue).result : raw;
         out.push({ text: valueToText(raw, cell.numFmt), num: typeof value === 'number' ? value : null });
@@ -349,6 +358,12 @@ export class IqcProto4Service {
       .filter((m): m is Proto4Merge => m !== null);
     const mergeByMaster = new Map(mergeRanges.map((m) => [`${m.r},${m.c}`, m]));
 
+    const defaultColWidth = ws.properties.defaultColWidth ?? DEFAULT_COL_WIDTH_CHARS;
+    const columnPx = (c: number) => {
+      const col = ws.getColumn(c);
+      return col.hidden ? 0 : Math.round((col.width ?? defaultColWidth) * 7 + 5);
+    };
+
     // 병합 영역의 오른쪽/아래 테두리는 마스터가 아니라 가장자리 셀에 저장되어 있다.
     const edgeBorder = (r: number, c: number, side: 'top' | 'right' | 'bottom' | 'left') =>
       mapBorder(ws.getCell(r + 1, c + 1).style.border?.[side], theme);
@@ -357,10 +372,14 @@ export class IqcProto4Service {
       row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
         if (cell.master !== cell) return;
 
-        const text = valueToText(cell.value, cell.numFmt);
+        const merge = mergeByMaster.get(`${rowNumber - 1},${colNumber - 1}`);
+        let widthPx = 0;
+        for (let c = colNumber; c < colNumber + (merge?.colSpan ?? 1); c++) widthPx += columnPx(c);
+        const digitPx = (DIGIT_PX_AT_11PT * (cell.style?.font?.size ?? 11)) / 11;
+        const value = cellValue(cell);
+        const text = valueToText(value, cell.numFmt, Math.floor((widthPx - CELL_INSET_PX) / digitPx));
         const style = cell.style ?? {};
         const fill = style.fill?.type === 'pattern' && style.fill.pattern === 'solid' ? resolveColor(style.fill.fgColor, theme) : null;
-        const merge = mergeByMaster.get(`${rowNumber - 1},${colNumber - 1}`);
         const borderTop = mapBorder(style.border?.top, theme);
         const borderLeft = mapBorder(style.border?.left, theme);
         const borderRight = (merge && edgeBorder(merge.r, merge.c + merge.colSpan - 1, 'right')) || mapBorder(style.border?.right, theme);
@@ -387,8 +406,8 @@ export class IqcProto4Service {
           vAlign: style.alignment?.vertical ?? null,
           wrap: !!style.alignment?.wrapText,
         });
-        const out: Proto4Cell = { r: rowNumber - 1, c: colNumber - 1, v: text, s, k: valueKind(cell.value) };
-        const runs = richTextRuns(cell.value, theme);
+        const out: Proto4Cell = { r: rowNumber - 1, c: colNumber - 1, v: text, s, k: valueKind(value) };
+        const runs = richTextRuns(value, theme);
         if (runs) out.runs = runs;
         cells.push(out);
       });
@@ -405,12 +424,8 @@ export class IqcProto4Service {
       colCount = Math.max(colCount, m.c + m.colSpan);
     }
 
-    const defaultColWidth = ws.properties.defaultColWidth ?? DEFAULT_COL_WIDTH_CHARS;
     const colWidths: number[] = [];
-    for (let c = 1; c <= colCount; c++) {
-      const col = ws.getColumn(c);
-      colWidths.push(col.hidden ? 0 : Math.round((col.width ?? defaultColWidth) * 7 + 5));
-    }
+    for (let c = 1; c <= colCount; c++) colWidths.push(columnPx(c));
 
     const defaultRowHeight = ws.properties.defaultRowHeight ?? DEFAULT_ROW_HEIGHT_PT;
     const rowHeights: number[] = [];

@@ -38,14 +38,39 @@ function pickSection(fmt: string, value: number): { section: string; useAbs: boo
   return { section: sections[0], useAbs: false };
 }
 
-function generalNumber(v: number): string {
+/** Excel처럼 유효숫자 15자리 기준으로 반올림한다. toFixed만 쓰면 194.54999999999998이 194.5가 된다. */
+function roundFixed(v: number, decimals: number): string {
+  const [mant, exp = '0'] = String(Number(Math.abs(v).toPrecision(15))).split('e');
+  const shifted = Math.round(Number(`${mant}e${Number(exp) + decimals}`));
+  const rounded = Number(`${shifted}e${-decimals}`);
+  return (v < 0 ? -rounded : rounded).toFixed(decimals);
+}
+
+function scientific(v: number, digits: number): string {
+  const [mant, exp] = v.toExponential(digits).split('e');
+  const trimmed = mant.includes('.') ? mant.replace(/\.?0+$/, '') : mant;
+  return `${trimmed}E${exp[0]}${exp.slice(1).padStart(2, '0')}`;
+}
+
+// maxChars를 주면 Excel의 General 서식처럼 열 너비에 맞춰 자릿수를 줄인다.
+function generalNumber(v: number, maxChars = Infinity): string {
   if (v === 0) return '0';
   const abs = Math.abs(v);
-  if (abs < 1e-9 || abs >= 1e11) {
-    const [mant, exp] = v.toExponential(4).split('e');
-    return `${mant.replace(/\.?0+$/, '')}E${exp}`;
+  const inFixedRange = abs >= 1e-9 && abs < 1e11;
+  const full = inFixedRange ? String(Number(v.toPrecision(10))) : scientific(v, 4);
+  if (full.length <= maxChars) return full;
+
+  if (abs >= 1e-4 && abs < 1e11) {
+    for (let d = 9; d >= 0; d--) {
+      const text = String(Number(roundFixed(v, d)));
+      if (text.length <= maxChars && text !== '0') return text;
+    }
   }
-  return String(Number(v.toPrecision(10)));
+  for (let d = 4; d >= 0; d--) {
+    const text = scientific(v, d);
+    if (text.length <= maxChars) return text;
+  }
+  return '#'.repeat(Math.max(maxChars, 1));
 }
 
 const PLACEHOLDER = /[0#?]/;
@@ -92,7 +117,7 @@ function formatNumeric(value: number, section: string): string {
     numberText = `${mant}E${sign}${exp.replace(/^[+-]/, '').padStart(expDigits || 2, '0')}`;
     suffixTokens = [];
   } else {
-    const fixed = Math.abs(v).toFixed(decimals);
+    const fixed = roundFixed(Math.abs(v), decimals);
     const [rawInt, fracPart = ''] = fixed.split('.');
     let intPart = rawInt;
     if (minInt === 0 && intPart === '0' && decimals > 0) intPart = '';
@@ -159,17 +184,21 @@ function isDateFormat(fmt: string): boolean {
   return /[ymdhs]/i.test(stripped) && !/^[^ymdhs]*[eE][+-]/.test(stripped);
 }
 
-export function formatCellNumber(value: number | Date, numFmt: string | undefined): string {
-  const fmt = numFmt && numFmt !== 'General' ? numFmt : undefined;
+// 내장 서식 14(간단한 날짜)는 로캘을 따른다. ExcelJS는 미국식 'mm-dd-yy'로 알려주므로 한국어 Excel 표시로 바꾼다.
+const LOCALE_SHORT_DATE = 'mm-dd-yy';
+
+export function formatCellNumber(value: number | Date, numFmt: string | undefined, maxChars?: number): string {
+  let fmt = numFmt && numFmt !== 'General' ? numFmt : undefined;
+  if (fmt === LOCALE_SHORT_DATE) fmt = 'yyyy-mm-dd';
 
   if (value instanceof Date) {
     if (!fmt || !isDateFormat(fmt)) return formatDate(value, 'yyyy-mm-dd');
     return formatDate(value, fmt.split(';')[0]);
   }
 
-  if (!fmt) return generalNumber(value);
-  if (isDateFormat(fmt)) return generalNumber(value);
+  if (!fmt) return generalNumber(value, maxChars);
+  if (isDateFormat(fmt)) return generalNumber(value, maxChars);
   const { section, useAbs } = pickSection(fmt, value);
-  if (/^general$/i.test(section.trim())) return generalNumber(value);
+  if (/^general$/i.test(section.trim())) return generalNumber(value, maxChars);
   return formatNumeric(useAbs ? Math.abs(value) : value, section);
 }
