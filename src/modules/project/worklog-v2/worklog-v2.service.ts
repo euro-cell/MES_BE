@@ -105,6 +105,7 @@ export class WorklogV2Service {
       manufactureDate: w.manufactureDate,
       productionLot: w.productionLot,
       worker: w.worker,
+      writer: w.writer,
       line: w.line,
       shift: w.shift,
       templateId: w.templateId,
