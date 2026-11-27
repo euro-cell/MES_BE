@@ -15,6 +15,7 @@ import { WorklogTemplateService } from './worklog-template.service';
 import { WorklogMappingService } from './worklog-mapping.service';
 import { expandGroupMappings, validateMappings } from './worklog-mapping.util';
 import { readWorkbookSheets } from './worklog-sheet.util';
+import { ProcessTemplateService } from '../process-template/process-template.service';
 
 /** 서비스가 사용하는 범위만 구현한 메모리 저장소 */
 class FakeDb {
@@ -218,6 +219,31 @@ describe('미리보기 파싱', () => {
   });
 });
 
+describe('미리보기 서식', () => {
+  it('채우기, 글꼴, 정렬, 테두리를 반환한다', async () => {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('서식');
+    sheet.getCell('A1').value = '제목';
+    sheet.getCell('A1').style = {
+      fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } },
+      font: { bold: true, size: 20 },
+      alignment: { horizontal: 'center', vertical: 'middle' },
+    };
+    sheet.getCell('C3').border = { top: { style: 'thin', color: { argb: 'FFFF0000' } } };
+
+    const [parsed] = await readWorkbookSheets(Buffer.from(await workbook.xlsx.writeBuffer()));
+
+    expect(parsed.cells.find((c) => c.address === 'A1')?.style).toEqual({
+      bg: '#FFFF00',
+      bold: true,
+      fontSize: 20,
+      align: 'center',
+      valign: 'middle',
+    });
+    expect(parsed.cells.find((c) => c.address === 'C3')).toMatchObject({ value: null, style: { border: { top: '1px solid #FF0000' } } });
+  });
+});
+
 describe('활성화 검증', () => {
   const validate = async (mappings: typeof validMappings) => validateMappings(mappings, systemFields, await readWorkbookSheets(buffer));
   const withExtra = (cell: string, sheet = '바인더') => [...validMappings, { fieldKey: 'viscosity', sheet, cell, repeatIndex: null }];
@@ -348,7 +374,6 @@ describe('반복 블록 확장', () => {
 
 describe('공정 템플릿 processCode 유지', () => {
   it('생략하면 기존 값 유지, null이면 해제', async () => {
-    const { ProcessTemplateService } = await import('../process-template/process-template.service');
     const stored = {
       id: 1,
       items: [

@@ -1,9 +1,11 @@
 import * as ExcelJS from 'exceljs';
+import { PreviewStyle, readThemeColors, toPreviewStyle } from './worklog-style.util';
 
 export interface PreviewCell {
   address: string;
   value: string | number | boolean | null;
   isFormula: boolean;
+  style?: PreviewStyle;
 }
 
 export interface PreviewSheet {
@@ -50,21 +52,30 @@ function toPreviewValue(value: unknown): PreviewCell['value'] {
   return toPreviewValue(object.result);
 }
 
-function readSheet(sheet: ExcelJS.Worksheet): PreviewSheet {
+function readSheet(sheet: ExcelJS.Worksheet, theme: string[]): PreviewSheet {
   const merges: string[] = (sheet.model as { merges?: string[] }).merges ?? [];
   const mergeEnds = merges.map((range) => parseAddress(range.split(':')[1]));
+  const endByStart = new Map(merges.map((range, i) => [range.split(':')[0], mergeEnds[i]]));
   // getColumn이 시트 크기를 늘릴 수 있으므로 먼저 계산한다.
   const rows = Math.max(sheet.rowCount, ...mergeEnds.map((end) => end.row));
   const cols = Math.max(sheet.columnCount, ...mergeEnds.map((end) => end.col));
 
   const cells: PreviewCell[] = [];
-  sheet.eachRow((row) => {
-    row.eachCell((cell) => {
+  // 값이 없어도 서식이 있는 칸은 미리보기에 필요하다.
+  sheet.eachRow({ includeEmpty: true }, (row) => {
+    row.eachCell({ includeEmpty: true }, (cell) => {
       if (cell.isMerged && cell.master.address !== cell.address) return;
       const isFormula = cell.type === ExcelJS.ValueType.Formula;
       const value = toPreviewValue(isFormula ? cell.result : cell.value);
-      if (value === null && !isFormula) return;
-      cells.push({ address: cell.address, value, isFormula });
+
+      const end = endByStart.get(cell.address);
+      const { row: rowNumber, col } = parseAddress(cell.address);
+      const rightCell = end ? sheet.getCell(rowNumber, end.col) : cell;
+      const bottomCell = end ? sheet.getCell(end.row, col) : cell;
+      const style = toPreviewStyle(cell, theme, rightCell, bottomCell);
+
+      if (value === null && !isFormula && !style) return;
+      cells.push({ address: cell.address, value, isFormula, ...(style && { style }) });
     });
   });
 
@@ -82,5 +93,6 @@ function readSheet(sheet: ExcelJS.Worksheet): PreviewSheet {
 export async function readWorkbookSheets(buffer: Buffer): Promise<PreviewSheet[]> {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
-  return workbook.worksheets.map(readSheet);
+  const theme = readThemeColors(workbook);
+  return workbook.worksheets.map((sheet) => readSheet(sheet, theme));
 }
