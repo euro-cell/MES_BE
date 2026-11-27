@@ -25,9 +25,11 @@ const field = (key: string, label: string, section: string, type = WorklogFieldT
   required,
 });
 
-/** WorklogBase 공통 컬럼 */
+/** WorklogBase 공통 컬럼과 projectNo */
 export const COMMON_SYSTEM_FIELDS: SystemFieldDefinition[] = [
   field('manufactureDate', '제조 일자', '기본 정보', WorklogFieldType.DATE, true),
+  // 입력받거나 저장하지 않는 읽기 전용 값. 작업일지의 프로젝트 이름을 사용한다.
+  field('projectNo', '프로젝트 No.', '기본 정보'),
   field('worker', '작업자', '기본 정보', WorklogFieldType.TEXT, true),
   field('line', '라인명', '기본 정보', WorklogFieldType.TEXT, true),
   field('plant', '사용 설비명', '기본 정보', WorklogFieldType.EQUIPMENT),
