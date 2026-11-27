@@ -12,6 +12,7 @@ import { WorklogModule } from './worklog/worklog.module';
 import { StatusModule } from './status/status.module';
 import { LotModule } from './lot/lot.module';
 import { BomModule } from './bom/bom.module';
+import { WorklogV2Module } from './worklog-v2/worklog-v2.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { BomModule } from './bom/bom.module';
       { path: 'project', module: StatusModule },
       { path: 'project', module: LotModule },
       { path: 'project', module: BomModule },
+      { path: 'project', module: WorklogV2Module },
     ]),
     PlanModule,
     ProductMaterialModule,
@@ -32,6 +34,7 @@ import { BomModule } from './bom/bom.module';
     StatusModule,
     LotModule,
     BomModule,
+    WorklogV2Module,
   ],
   controllers: [ProjectController],
   providers: [ProjectService],
