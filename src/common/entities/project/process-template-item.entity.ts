@@ -21,4 +21,8 @@ export class ProcessTemplateItem {
 
   @Column({ type: 'int' })
   order: number;
+
+  /** 작업일지 공정 코드 (worklog_processes.code) */
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  processCode: string | null;
 }

@@ -1,5 +1,5 @@
-import { PartialType, ApiProperty } from '@nestjs/swagger';
-import { ArrayNotEmpty, IsArray, IsInt, IsNotEmpty, IsString, ValidateNested } from 'class-validator';
+import { PartialType, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ArrayNotEmpty, IsArray, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class ProcessTemplateItemDto {
@@ -21,6 +21,12 @@ export class ProcessTemplateItemDto {
   @ApiProperty({ description: '표시 순서' })
   @IsInt()
   order: number;
+
+  @ApiPropertyOptional({ description: '작업일지 공정 코드. 수정 시 생략하면 기존 값 유지, null이면 해제', nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  processCode?: string | null;
 }
 
 export class CreateProcessTemplateDto {

@@ -1,10 +1,13 @@
-import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { Menu } from '../entities/shared/menu.entity';
+import { MenuName } from '../enums/menu.enum';
 
 @Injectable()
 export class MenuSeedService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(MenuSeedService.name);
+
   constructor(
     @InjectRepository(Menu)
     private readonly menuRepo: Repository<Menu>,
@@ -12,8 +15,28 @@ export class MenuSeedService implements OnApplicationBootstrap {
 
   async onApplicationBootstrap() {
     const count = await this.menuRepo.count();
-    if (count > 0) return;
-    await this.seed();
+    if (count === 0) await this.seed();
+    await this.ensureWorklogSettingsMenu();
+  }
+
+  /** 기존 DB에도 추가되도록 전체 시드와 별도로, 메뉴가 없을 때만 넣는다. */
+  private async ensureWorklogSettingsMenu() {
+    const exists = await this.menuRepo.findOne({ where: { name: MenuName.WORKLOG_SETTINGS } });
+    if (exists) return;
+
+    const parent = await this.menuRepo.findOne({ where: { name: '생산 관리', parentId: IsNull() } });
+    if (!parent) {
+      this.logger.warn(`'생산 관리' 메뉴가 없어 '${MenuName.WORKLOG_SETTINGS}' 메뉴를 추가하지 못했습니다.`);
+      return;
+    }
+
+    const siblings = await this.menuRepo.find({ where: { parentId: parent.id } });
+    await this.menuRepo.save({
+      name: MenuName.WORKLOG_SETTINGS,
+      path: '/project/worklog-settings',
+      parentId: parent.id,
+      displayOrder: Math.max(0, ...siblings.map((menu) => menu.displayOrder)) + 1,
+    });
   }
 
   private async seed() {

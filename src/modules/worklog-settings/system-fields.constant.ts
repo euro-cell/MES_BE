@@ -1,0 +1,56 @@
+import { WorklogFieldType } from '../../common/enums/worklog.enum';
+
+export const DEFAULT_WORKLOG_PROCESSES = [
+  { code: 'binder', name: '바인더', displayOrder: 1 },
+  { code: 'slurry', name: '슬러리', displayOrder: 2 },
+  { code: 'coating', name: '코팅', displayOrder: 3 },
+  { code: 'press', name: '프레스', displayOrder: 4 },
+  { code: 'slitting', name: '슬리팅', displayOrder: 5 },
+  { code: 'winding', name: '와인딩', displayOrder: 6 },
+];
+
+export interface SystemFieldDefinition {
+  key: string;
+  label: string;
+  type: WorklogFieldType;
+  section: string;
+  required: boolean;
+}
+
+const field = (key: string, label: string, section: string, type = WorklogFieldType.TEXT, required = false): SystemFieldDefinition => ({
+  key,
+  label,
+  type,
+  section,
+  required,
+});
+
+/** WorklogBase 공통 컬럼 */
+export const COMMON_SYSTEM_FIELDS: SystemFieldDefinition[] = [
+  field('manufactureDate', '제조 일자', '기본 정보', WorklogFieldType.DATE, true),
+  field('worker', '작업자', '기본 정보', WorklogFieldType.TEXT, true),
+  field('line', '라인명', '기본 정보', WorklogFieldType.TEXT, true),
+  field('plant', '사용 설비명', '기본 정보', WorklogFieldType.EQUIPMENT),
+  field('shift', 'Shift', '기본 정보', WorklogFieldType.TEXT, true),
+  field('equipmentCheckResult', '설비 점검 결과', '설비 정보'),
+  field('jigNumber', '사용 지그 No.', '설비 정보'),
+  field('equipmentIssue', '설비 이상 유무', '설비 정보'),
+  field('tempHumi', '공정 온도/습도', '환경 및 기타'),
+  field('cleanCheck', '청결 상태 확인', '환경 및 기타'),
+  field('safety', '안전 장비 유무', '환경 및 기타'),
+  field('remark', '비고 / 특이사항', '비고'),
+  field('writer', '작성', '결재'),
+  field('reviewer', '검토', '결재'),
+  field('approver', '승인', '결재'),
+];
+
+const PRODUCTION_LOT_FIELD = field('productionLot', '생산 LOT', '생산 정보', WorklogFieldType.TEXT, true);
+
+/** 공정별 추가 시스템 필드. LOT 추적용 키는 해당 공정 작업 단계에서 추가한다. */
+const PROCESS_SYSTEM_FIELDS: Record<string, SystemFieldDefinition[]> = {};
+
+export const getSystemFields = (processCode: string): SystemFieldDefinition[] => [
+  ...COMMON_SYSTEM_FIELDS,
+  PRODUCTION_LOT_FIELD,
+  ...(PROCESS_SYSTEM_FIELDS[processCode] ?? []),
+];

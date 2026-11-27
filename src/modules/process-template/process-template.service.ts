@@ -41,7 +41,17 @@ export class ProcessTemplateService {
 
     if (dto.name !== undefined) template.name = dto.name;
     if (dto.formFactor !== undefined) template.formFactor = dto.formFactor;
-    if (dto.items !== undefined) template.items = dto.items as any;
+    if (dto.items !== undefined) {
+      // 항목은 통째로 교체되므로, processCode를 보내지 않은 항목은 같은 group+name의 기존 값을 이어받는다.
+      const previous = template.items;
+      template.items = dto.items.map((item) => ({
+        ...item,
+        processCode:
+          item.processCode !== undefined
+            ? item.processCode
+            : (previous.find((p) => p.group === item.group && p.name === item.name)?.processCode ?? null),
+      })) as ProcessTemplate['items'];
+    }
 
     return this.templateRepository.save(template);
   }

@@ -7,6 +7,7 @@ export enum MenuName {
   LOT_MANAGEMENT = 'Lot 관리',
   LOT_SEARCH = 'Lot 검색',
   PROCESS_TEMPLATE = '공정 템플릿 관리',
+  WORKLOG_SETTINGS = '작업일지 설정',
   // 재고 관리
   MATERIAL_MANAGEMENT = '원자재 관리',
   CELL_MANAGEMENT = '셀 관리',
