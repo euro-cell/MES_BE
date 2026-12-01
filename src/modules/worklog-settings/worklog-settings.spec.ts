@@ -411,7 +411,7 @@ describe('공정별 시스템 필드', () => {
     return { added: added.map((f) => f.key), removed: removed.map((f) => f.key) };
   };
 
-  it.each(['coating', 'press'])('%s는 단일 생산 LOT를 만들지 않고 기존 것은 삭제한다', async (processCode) => {
+  it.each(['coating', 'press', 'slitting'])('%s는 단일 생산 LOT를 만들지 않고 기존 것은 삭제한다', async (processCode) => {
     const result = await run(processCode, [
       { key: 'productionLot', isSystem: true },
       { key: 'coatingLot', isSystem: false },
