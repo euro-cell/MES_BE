@@ -3,16 +3,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { WorklogWelding } from '../../../../common/entities/worklog/worklog-10-welding.entity';
 import { CreateWeldingWorklogDto, WeldingWorklogListResponseDto, UpdateWeldingWorklogDto } from '../../../../common/dtos/worklog/10-welding.dto';
-import { MaterialService } from '../../../material/material.service';
 import { EquipmentService } from '../../../equipment/equipment.service';
-import { MaterialProcess } from '../../../../common/enums/material.enum';
 
 @Injectable()
 export class WeldingService {
   constructor(
     @InjectRepository(WorklogWelding)
     private readonly worklogWeldingRepository: Repository<WorklogWelding>,
-    private readonly materialService: MaterialService,
     private readonly equipmentService: EquipmentService,
   ) {}
 
@@ -21,20 +18,7 @@ export class WeldingService {
       ...dto,
       project: { id: projectId },
     });
-    const savedWorklog = await this.worklogWeldingRepository.save(worklog);
-
-    // 자재 사용 이력 기록 (leadTab, piTape)
-    // leadTab: leadTabLot, leadTabUsage
-    if (dto.leadTabLot && dto.leadTabUsage && dto.leadTabUsage > 0) {
-      await this.materialService.recordMaterialUsage(dto.leadTabLot, undefined, dto.leadTabUsage, MaterialProcess.ASSEMBLY);
-    }
-
-    // piTape: piTapeLot, piTapeUsage
-    if (dto.piTapeLot && dto.piTapeUsage && dto.piTapeUsage > 0) {
-      await this.materialService.recordMaterialUsage(dto.piTapeLot, undefined, dto.piTapeUsage, MaterialProcess.ASSEMBLY);
-    }
-
-    return savedWorklog;
+    return this.worklogWeldingRepository.save(worklog);
   }
 
   async getWorklogs(projectId: number): Promise<WeldingWorklogListResponseDto[]> {
@@ -91,39 +75,8 @@ export class WeldingService {
       throw new NotFoundException('작업일지를 찾을 수 없습니다.');
     }
 
-    // 변경 전 usage 저장
-    const previousLeadTabUsage = worklog.leadTabUsage || 0;
-    const previousPiTapeUsage = worklog.piTapeUsage || 0;
-
     Object.assign(worklog, updateWeldingWorklogDto);
-    const savedWorklog = await this.worklogWeldingRepository.save(worklog);
-
-    // 자재 사용 이력 수정 - 사용량이 변경된 경우
-    // leadTab
-    const newLeadTabUsage = updateWeldingWorklogDto.leadTabUsage || 0;
-    if (updateWeldingWorklogDto.leadTabLot && newLeadTabUsage !== previousLeadTabUsage) {
-      await this.materialService.updateMaterialUsageHistory(
-        updateWeldingWorklogDto.leadTabLot,
-        undefined,
-        previousLeadTabUsage,
-        newLeadTabUsage,
-        MaterialProcess.ASSEMBLY,
-      );
-    }
-
-    // piTape
-    const newPiTapeUsage = updateWeldingWorklogDto.piTapeUsage || 0;
-    if (updateWeldingWorklogDto.piTapeLot && newPiTapeUsage !== previousPiTapeUsage) {
-      await this.materialService.updateMaterialUsageHistory(
-        updateWeldingWorklogDto.piTapeLot,
-        undefined,
-        previousPiTapeUsage,
-        newPiTapeUsage,
-        MaterialProcess.ASSEMBLY,
-      );
-    }
-
-    return savedWorklog;
+    return this.worklogWeldingRepository.save(worklog);
   }
 
   async deleteWeldingWorklog(worklogId: string): Promise<void> {
@@ -131,14 +84,6 @@ export class WeldingService {
 
     if (!worklog) {
       throw new NotFoundException('작업일지를 찾을 수 없습니다.');
-    }
-
-    // 삭제 전 자재 사용량 재고 복구
-    if (worklog.leadTabLot && worklog.leadTabUsage && worklog.leadTabUsage > 0) {
-      await this.materialService.restoreMaterialUsage(worklog.leadTabLot, undefined, worklog.leadTabUsage, MaterialProcess.ASSEMBLY);
-    }
-    if (worklog.piTapeLot && worklog.piTapeUsage && worklog.piTapeUsage > 0) {
-      await this.materialService.restoreMaterialUsage(worklog.piTapeLot, undefined, worklog.piTapeUsage, MaterialProcess.ASSEMBLY);
     }
 
     await this.worklogWeldingRepository.remove(worklog);

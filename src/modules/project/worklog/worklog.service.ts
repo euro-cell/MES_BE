@@ -1,8 +1,6 @@
 import { Injectable, NotFoundException, StreamableFile } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
-import { MaterialService } from '../../material/material.service';
-import { MaterialProcess } from '../../../common/enums/material.enum';
 import { join } from 'path';
 import * as ExcelJS from 'exceljs';
 import * as JSZip from 'jszip';
@@ -58,19 +56,6 @@ type WorklogEntity =
   | WorklogGrading
   | WorklogVisualInspection;
 
-export interface MaterialUsageItem {
-  lotOrName: string;
-  amount: number;
-  label: string;
-}
-
-export interface BackfillResult {
-  process: string;
-  worklogId: number;
-  applied: MaterialUsageItem[];
-  skipped: MaterialUsageItem[];
-}
-
 @Injectable()
 export class WorklogService {
   private readonly templatePath =
@@ -79,7 +64,6 @@ export class WorklogService {
       : join(process.cwd(), 'src', 'assets', 'worklog');
 
   constructor(
-    private readonly materialService: MaterialService,
     @InjectRepository(WorklogBinder)
     private readonly binderRepository: Repository<WorklogBinder>,
     @InjectRepository(WorklogSlurry)
@@ -567,143 +551,6 @@ export class WorklogService {
     } else {
       return `${baseName}_${newCount}`;
     }
-  }
-
-  /**
-   * 기존 작업일지의 자재 소요를 소급 처리한다.
-   * dryRun=true 이면 실제 재고 변경 없이 처리 대상 목록만 반환한다.
-   */
-  async backfillMaterialUsage(dryRun: boolean, processes?: string[], worklogIds?: number[]): Promise<BackfillResult[]> {
-    const results: BackfillResult[] = [];
-    const include = (name: string) => !processes || processes.length === 0 || processes.includes(name);
-    const includeId = (id: number) => !worklogIds || worklogIds.length === 0 || worklogIds.includes(id);
-
-    // 바인더: material1~2 (Name + Lot + ActualInput)
-    if (include('binder')) {
-      const binders = await this.binderRepository.find();
-      for (const w of binders.filter((w) => includeId(w.id))) {
-        const items: MaterialUsageItem[] = [];
-        for (let i = 1; i <= 2; i++) {
-          const lot = w[`material${i}Lot`];
-          const amount = w[`material${i}ActualInput`];
-          if (lot && amount && amount > 0) {
-            items.push({ lotOrName: lot, amount, label: `material${i}Lot` });
-          }
-        }
-        results.push(await this.applyBackfill('binder', w.id, items, dryRun, MaterialProcess.ELECTRODE));
-      }
-    }
-
-    // 믹싱(슬러리): material1~8 (Name + Lot + ActualInput)
-    if (include('slurry')) {
-      const slurries = await this.slurryRepository.find();
-      for (const w of slurries.filter((w) => includeId(w.id))) {
-        const items: MaterialUsageItem[] = [];
-        for (let i = 1; i <= 8; i++) {
-          const lot = w[`material${i}Lot`];
-          const amount = w[`material${i}ActualInput`];
-          if (lot && amount && amount > 0) {
-            items.push({ lotOrName: lot, amount, label: `material${i}Lot` });
-          }
-        }
-        results.push(await this.applyBackfill('slurry', w.id, items, dryRun, MaterialProcess.ELECTRODE));
-      }
-    }
-
-    // 코팅: materialLot/usageAmount, materialLot2/inputAmountActual
-    if (include('coating')) {
-      const coatings = await this.coatingRepository.find();
-      for (const w of coatings.filter((w) => includeId(w.id))) {
-        const items: MaterialUsageItem[] = [];
-        if (w.materialLot && w.usageAmount && w.usageAmount > 0) {
-          items.push({ lotOrName: w.materialLot, amount: w.usageAmount, label: 'materialLot' });
-        }
-        results.push(await this.applyBackfill('coating', w.id, items, dryRun, MaterialProcess.ELECTRODE));
-      }
-    }
-
-    // 포밍: pouchLot / pouchUsage
-    if (include('forming')) {
-      const formings = await this.formingRepository.find();
-      for (const w of formings.filter((w) => includeId(w.id))) {
-        const items: MaterialUsageItem[] = [];
-        if (w.pouchLot && w.pouchUsage && w.pouchUsage > 0) {
-          items.push({ lotOrName: w.pouchLot, amount: w.pouchUsage, label: 'pouchLot' });
-        }
-        results.push(await this.applyBackfill('forming', w.id, items, dryRun, MaterialProcess.ASSEMBLY));
-      }
-    }
-
-    // 스태킹: separatorLot / separatorUsage (lot가 2개인 경우 lot1 재고 먼저 소진 후 lot2 차감)
-    if (include('stacking')) {
-      const stackings = await this.stackingRepository.find();
-      for (const w of stackings.filter((w) => includeId(w.id))) {
-        const items: MaterialUsageItem[] = [];
-        if (w.separatorLot && w.separatorUsage && w.separatorUsage > 0) {
-          const lots = w.separatorLot.split(',').map(l => l.trim()).filter(Boolean);
-          if (lots.length === 1) {
-            items.push({ lotOrName: lots[0], amount: w.separatorUsage, label: 'separatorLot' });
-          } else if (lots.length >= 2) {
-            const lot1Material = await this.materialService.findMaterialByLot(lots[0]);
-            const lot1Stock = lot1Material?.stock ?? 0;
-            const lot1Usage = Math.min(lot1Stock, w.separatorUsage);
-            const lot2Usage = w.separatorUsage - lot1Usage;
-            if (lot1Usage > 0) items.push({ lotOrName: lots[0], amount: lot1Usage, label: 'separatorLot1' });
-            if (lot2Usage > 0) items.push({ lotOrName: lots[1], amount: lot2Usage, label: 'separatorLot2' });
-          }
-        }
-        results.push(await this.applyBackfill('stacking', w.id, items, dryRun, MaterialProcess.ASSEMBLY));
-      }
-    }
-
-    // 웰딩: leadTabLot / leadTabUsage, piTapeLot / piTapeUsage
-    if (include('welding')) {
-      const weldings = await this.weldingRepository.find();
-      for (const w of weldings.filter((w) => includeId(w.id))) {
-        const items: MaterialUsageItem[] = [];
-        if (w.leadTabLot && w.leadTabUsage && w.leadTabUsage > 0) {
-          items.push({ lotOrName: w.leadTabLot, amount: w.leadTabUsage, label: 'leadTabLot' });
-        }
-        if (w.piTapeLot && w.piTapeUsage && w.piTapeUsage > 0) {
-          items.push({ lotOrName: w.piTapeLot, amount: w.piTapeUsage, label: 'piTapeLot' });
-        }
-        results.push(await this.applyBackfill('welding', w.id, items, dryRun, MaterialProcess.ASSEMBLY));
-      }
-    }
-
-    // 필링: electrolyteLot / electrolyteUsage
-    if (include('filling')) {
-      const fillings = await this.fillingRepository.find();
-      for (const w of fillings.filter((w) => includeId(w.id))) {
-        const items: MaterialUsageItem[] = [];
-        if (w.electrolyteLot && w.electrolyteUsage && w.electrolyteUsage > 0) {
-          items.push({ lotOrName: w.electrolyteLot, amount: w.electrolyteUsage, label: 'electrolyteLot' });
-        }
-        results.push(await this.applyBackfill('filling', w.id, items, dryRun, MaterialProcess.ASSEMBLY));
-      }
-    }
-
-    return results;
-  }
-
-  private async applyBackfill(process: string, worklogId: number, items: MaterialUsageItem[], dryRun: boolean, materialProcess: MaterialProcess): Promise<BackfillResult> {
-    const applied: MaterialUsageItem[] = [];
-    const skipped: MaterialUsageItem[] = [];
-
-    for (const item of items) {
-      if (dryRun) {
-        applied.push(item);
-        continue;
-      }
-      const result = await this.materialService.recordMaterialUsage(item.lotOrName, undefined, item.amount, materialProcess);
-      if (result) {
-        applied.push(item);
-      } else {
-        skipped.push(item);
-      }
-    }
-
-    return { process, worklogId, applied, skipped };
   }
 
   /**

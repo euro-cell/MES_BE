@@ -3,9 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { WorklogSlurry } from '../../../../common/entities/worklog/worklog-02-slurry.entity';
 import { CreateSlurryWorklogDto, SlurryWorklogListResponseDto, UpdateSlurryWorklogDto } from '../../../../common/dtos/worklog/02-slurry.dto';
-import { MaterialService } from '../../../material/material.service';
 import { EquipmentService } from '../../../equipment/equipment.service';
-import { MaterialProcess } from '../../../../common/enums/material.enum';
 
 function getElectrodeType(lot: string | null | undefined): '양극' | '음극' | null {
   if (!lot || lot.length < 5) return null;
@@ -20,7 +18,6 @@ export class SlurryService {
   constructor(
     @InjectRepository(WorklogSlurry)
     private readonly worklogSlurryRepository: Repository<WorklogSlurry>,
-    private readonly materialService: MaterialService,
     private readonly equipmentService: EquipmentService,
   ) {}
 
@@ -29,20 +26,7 @@ export class SlurryService {
       ...createSlurryWorklogDto,
       project: { id: projectId },
     });
-    const savedWorklog = await this.worklogSlurryRepository.save(worklog);
-
-    // 자재 사용 이력 기록 (material1~8)
-    for (let i = 1; i <= 8; i++) {
-      const materialName = createSlurryWorklogDto[`material${i}Name`];
-      const materialLot = createSlurryWorklogDto[`material${i}Lot`];
-      const actualInput = createSlurryWorklogDto[`material${i}ActualInput`];
-
-      if (materialName && actualInput && actualInput > 0) {
-        await this.materialService.recordMaterialUsage(materialName, materialLot, actualInput, MaterialProcess.ELECTRODE);
-      }
-    }
-
-    return savedWorklog;
+    return this.worklogSlurryRepository.save(worklog);
   }
 
   async getWorklogs(projectId: number): Promise<SlurryWorklogListResponseDto[]> {
@@ -100,29 +84,8 @@ export class SlurryService {
       throw new NotFoundException('작업일지를 찾을 수 없습니다.');
     }
 
-    // 변경 전 actualInput 저장
-    const previousMaterialData: { [key: string]: number } = {};
-    for (let i = 1; i <= 8; i++) {
-      previousMaterialData[`material${i}ActualInput`] = worklog[`material${i}ActualInput`] || 0;
-    }
-
     Object.assign(worklog, updateSlurryWorklogDto);
-    const savedWorklog = await this.worklogSlurryRepository.save(worklog);
-
-    // 자재 사용 이력 수정 - 사용량이 변경된 경우
-    for (let i = 1; i <= 8; i++) {
-      const materialName = updateSlurryWorklogDto[`material${i}Name`];
-      const materialLot = updateSlurryWorklogDto[`material${i}Lot`];
-      const newActualInput = updateSlurryWorklogDto[`material${i}ActualInput`] || 0;
-      const previousActualInput = previousMaterialData[`material${i}ActualInput`] || 0;
-
-      // 사용량이 변경된 경우에만 이력 수정
-      if (materialName && newActualInput !== previousActualInput) {
-        await this.materialService.updateMaterialUsageHistory(materialName, materialLot, previousActualInput, newActualInput, MaterialProcess.ELECTRODE);
-      }
-    }
-
-    return savedWorklog;
+    return this.worklogSlurryRepository.save(worklog);
   }
 
   async deleteSlurryWorklog(worklogId: string): Promise<void> {
@@ -130,17 +93,6 @@ export class SlurryService {
 
     if (!worklog) {
       throw new NotFoundException('작업일지를 찾을 수 없습니다.');
-    }
-
-    // 삭제 전 자재 사용량 재고 복구
-    for (let i = 1; i <= 8; i++) {
-      const materialName = worklog[`material${i}Name`];
-      const materialLot = worklog[`material${i}Lot`];
-      const actualInput = worklog[`material${i}ActualInput`] || 0;
-
-      if (materialName && actualInput > 0) {
-        await this.materialService.restoreMaterialUsage(materialName, materialLot, actualInput, MaterialProcess.ELECTRODE);
-      }
     }
 
     await this.worklogSlurryRepository.remove(worklog);

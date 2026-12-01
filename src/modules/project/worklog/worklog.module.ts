@@ -3,7 +3,6 @@ import { RouterModule } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { WorklogService } from './worklog.service';
 import { WorklogController } from './worklog.controller';
-import { MaterialModule } from '../../material/material.module';
 import { BinderModule, SlurryModule, CoatingModule, PressModule, NotchingModule, VdModule, FormingModule, StackingModule, WeldingModule, SealingModule, FillingModule, FormationModule, GradingModule, VisualInspectionModule } from './index';
 
 // Worklog Entities
@@ -56,7 +55,6 @@ import { WorklogVisualInspection } from '../../../common/entities/worklog/worklo
       { path: 'project', module: GradingModule },
       { path: 'project', module: VisualInspectionModule },
     ]),
-    MaterialModule,
     BinderModule,
     SlurryModule,
     CoatingModule,

@@ -3,9 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { WorklogBinder } from '../../../../common/entities/worklog/worklog-01-binder.entity';
 import { CreateBinderWorklogDto, BinderWorklogListResponseDto, UpdateBinderWorklogDto } from '../../../../common/dtos/worklog/01-binder.dto';
-import { MaterialService } from '../../../material/material.service';
 import { EquipmentService } from '../../../equipment/equipment.service';
-import { MaterialProcess } from '../../../../common/enums/material.enum';
 
 function getElectrodeType(lot: string | null | undefined): '양극' | '음극' | null {
   if (!lot || lot.length < 5) return null;
@@ -20,7 +18,6 @@ export class BinderService {
   constructor(
     @InjectRepository(WorklogBinder)
     private readonly worklogBinderRepository: Repository<WorklogBinder>,
-    private readonly materialService: MaterialService,
     private readonly equipmentService: EquipmentService,
   ) {}
 
@@ -37,20 +34,7 @@ export class BinderService {
       project: { id: projectId },
       pdMixerId,
     });
-    const savedWorklog = await this.worklogBinderRepository.save(worklog);
-
-    // 자재 사용 이력 기록 (material1~2)
-    for (let i = 1; i <= 2; i++) {
-      const materialName = dto[`material${i}Name`];
-      const materialLot = dto[`material${i}Lot`];
-      const actualInput = dto[`material${i}ActualInput`];
-
-      if (materialName && actualInput && actualInput > 0) {
-        await this.materialService.recordMaterialUsage(materialName, materialLot, actualInput, MaterialProcess.ELECTRODE);
-      }
-    }
-
-    return savedWorklog;
+    return this.worklogBinderRepository.save(worklog);
   }
 
   async getWorklogs(projectId: number): Promise<BinderWorklogListResponseDto[]> {
@@ -115,12 +99,6 @@ export class BinderService {
       throw new NotFoundException('작업일지를 찾을 수 없습니다.');
     }
 
-    // 변경 전 actualInput 저장
-    const previousMaterialData: { [key: string]: number } = {};
-    for (let i = 1; i <= 2; i++) {
-      previousMaterialData[`material${i}ActualInput`] = worklog[`material${i}ActualInput`] || 0;
-    }
-
     // pdMixerName이 제공되면 pdMixerId로 변환
     if (updateBinderWorklogDto.pdMixerName) {
       const pdMixerId = await this.equipmentService.findIdByName(updateBinderWorklogDto.pdMixerName);
@@ -131,28 +109,7 @@ export class BinderService {
     const updateData = { ...updateBinderWorklogDto };
     delete (updateData as any).pdMixerName;
     Object.assign(worklog, updateData);
-    const savedWorklog = await this.worklogBinderRepository.save(worklog);
-
-    // 자재 사용 이력 수정 - 사용량이 변경된 경우
-    for (let i = 1; i <= 2; i++) {
-      const materialName = updateBinderWorklogDto[`material${i}Name`];
-      const materialLot = updateBinderWorklogDto[`material${i}Lot`];
-      const newActualInput = updateBinderWorklogDto[`material${i}ActualInput`] || 0;
-      const previousActualInput = previousMaterialData[`material${i}ActualInput`] || 0;
-
-      // 사용량이 변경된 경우에만 이력 수정
-      if (materialName && newActualInput !== previousActualInput) {
-        await this.materialService.updateMaterialUsageHistory(
-          materialName,
-          materialLot,
-          previousActualInput,
-          newActualInput,
-          MaterialProcess.ELECTRODE,
-        );
-      }
-    }
-
-    return savedWorklog;
+    return this.worklogBinderRepository.save(worklog);
   }
 
   async deleteBinderWorklog(worklogId: string): Promise<void> {
@@ -160,17 +117,6 @@ export class BinderService {
 
     if (!worklog) {
       throw new NotFoundException('작업일지를 찾을 수 없습니다.');
-    }
-
-    // 삭제 전 자재 사용량 재고 복구
-    for (let i = 1; i <= 2; i++) {
-      const materialName = worklog[`material${i}Name`];
-      const materialLot = worklog[`material${i}Lot`];
-      const actualInput = worklog[`material${i}ActualInput`] || 0;
-
-      if (materialName && actualInput > 0) {
-        await this.materialService.restoreMaterialUsage(materialName, materialLot, actualInput, MaterialProcess.ELECTRODE);
-      }
     }
 
     await this.worklogBinderRepository.remove(worklog);
