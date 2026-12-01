@@ -22,11 +22,16 @@ export class ProcessTemplateItemDto {
   @IsInt()
   order: number;
 
-  @ApiPropertyOptional({ description: '작업일지 공정 코드. 수정 시 생략하면 기존 값 유지, null이면 해제', nullable: true })
+  @ApiPropertyOptional({
+    description: '작업일지 공정 코드 목록. 수정 시 생략하면 기존 값 유지, null이나 빈 배열이면 해제',
+    type: [String],
+    nullable: true,
+  })
   @IsOptional()
-  @IsString()
-  @MaxLength(50)
-  processCode?: string | null;
+  @IsArray()
+  @IsString({ each: true })
+  @MaxLength(50, { each: true })
+  processCodes?: string[] | null;
 }
 
 export class CreateProcessTemplateDto {

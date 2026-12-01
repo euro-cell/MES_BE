@@ -151,7 +151,7 @@ describe('작업일지 서비스', () => {
     { id: 1, processCode: 'binder', version: 1, status: WorklogTemplateStatus.RETIRED },
     { id: 2, processCode: 'binder', version: 2, status: WorklogTemplateStatus.ACTIVE },
   ];
-  const project = { id: 7, name: 'P-7', plan: { template: { items: [{ processCode: 'binder' }] } } };
+  const project = { id: 7, name: 'P-7', plan: { template: { items: [{ processCodes: ['binder'] }] } } };
 
   const createService = (stored?: any) => {
     const saved: any[] = [];
@@ -204,6 +204,33 @@ describe('작업일지 서비스', () => {
 
     await expect(service.update(11, { values: { ...base, viscosity: 1 } }, null)).rejects.toThrow(BadRequestException);
     expect(saved).toHaveLength(0);
+  });
+
+  it('한 항목에 연결한 여러 공정을 공정 마스터 순서로 보여준다', async () => {
+    const items = [
+      { order: 2, types: [], processCodes: ['coating'] },
+      { order: 1, types: ['Anode'], processCodes: ['slurry', 'binder'] },
+      { order: 3, types: [], processCodes: null },
+    ];
+    const masters = ['binder', 'slurry', 'coating'].map((code) => ({ code, name: code }));
+    const service = new WorklogV2Service(
+      {} as any,
+      { findOne: async () => ({ name: 'P-7', plan: { template: { formFactor: '원통형', items } } }) } as any,
+      { find: async () => masters } as any,
+      {} as any,
+      {} as any,
+      { find: async () => [] } as any,
+      {} as any,
+      {} as any,
+    );
+
+    const { processes } = await service.getProjectProcesses(7);
+
+    expect(processes.map((p) => [p.code, p.types])).toEqual([
+      ['binder', ['Anode']],
+      ['slurry', ['Anode']],
+      ['coating', []],
+    ]);
   });
 
   it('없는 설비와 프로젝트에 없는 공정은 거부한다', async () => {

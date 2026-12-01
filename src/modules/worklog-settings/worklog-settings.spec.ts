@@ -372,13 +372,13 @@ describe('반복 블록 확장', () => {
   });
 });
 
-describe('공정 템플릿 processCode 유지', () => {
+describe('공정 템플릿 processCodes 유지', () => {
   it('생략하면 기존 값 유지, null이면 해제', async () => {
     const stored = {
       id: 1,
       items: [
-        { group: 'Electrode', name: '바인더', processCode: 'binder' },
-        { group: 'Electrode', name: '코팅', processCode: 'coating' },
+        { group: 'Electrode', name: '슬러리 믹싱', processCodes: ['binder', 'slurry'] },
+        { group: 'Electrode', name: '코팅', processCodes: ['coating'] },
       ],
     };
     const repo: any = { findOne: async () => stored, save: async (value: unknown) => value };
@@ -386,12 +386,12 @@ describe('공정 템플릿 processCode 유지', () => {
 
     const result: any = await service.update(1, {
       items: [
-        { group: 'Electrode', name: '바인더', types: [], order: 1 },
-        { group: 'Electrode', name: '코팅', types: [], order: 2, processCode: null },
+        { group: 'Electrode', name: '슬러리 믹싱', types: [], order: 1 },
+        { group: 'Electrode', name: '코팅', types: [], order: 2, processCodes: null },
         { group: 'Electrode', name: '신규', types: [], order: 3 },
       ],
     });
 
-    expect(result.items.map((item: any) => item.processCode)).toEqual(['binder', null, null]);
+    expect(result.items.map((item: any) => item.processCodes)).toEqual([['binder', 'slurry'], null, null]);
   });
 });

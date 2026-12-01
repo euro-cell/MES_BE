@@ -37,14 +37,15 @@ export class WorklogV2Service {
     private readonly equipmentRepo: Repository<Equipment>,
   ) {}
 
-  /** 프로젝트 생산계획의 공정 템플릿 중 processCode가 있는 공정 */
+  /** 프로젝트 생산계획의 공정 템플릿 중 작업일지 공정. 한 항목에 연결된 공정은 공정 마스터 순서로 나열한다 */
   async getProjectProcesses(projectId: number) {
     const project = await this.findProject(projectId);
     const template = project.plan?.template;
-    const items = [...(template?.items ?? [])].filter((item) => item.processCode).sort((a, b) => a.order - b.order);
-    const codes = [...new Set(items.map((item) => item.processCode!))];
+    const items = [...(template?.items ?? [])].sort((a, b) => a.order - b.order);
+    const linked = [...new Set(items.flatMap((item) => item.processCodes ?? []))];
 
-    const processes = codes.length ? await this.processRepo.find({ where: { code: In(codes) } }) : [];
+    const processes = linked.length ? await this.processRepo.find({ where: { code: In(linked) }, order: { displayOrder: 'ASC' } }) : [];
+    const codes = [...new Set(items.flatMap((item) => processes.filter((p) => item.processCodes?.includes(p.code)).map((p) => p.code)))];
     const activeTemplates = codes.length
       ? await this.templateRepo.find({ where: { processCode: In(codes), status: WorklogTemplateStatus.ACTIVE } })
       : [];
@@ -53,18 +54,14 @@ export class WorklogV2Service {
       projectId,
       projectName: project.name,
       formFactor: template?.formFactor ?? null,
-      processes: codes.flatMap((code) => {
-        const process = processes.find((p) => p.code === code);
-        if (!process) return [];
-        const own = items.filter((item) => item.processCode === code);
-        return [
-          {
-            code,
-            name: process.name,
-            types: [...new Set(own.flatMap((item) => item.types ?? []))],
-            hasActiveTemplate: activeTemplates.some((t) => t.processCode === code),
-          },
-        ];
+      processes: codes.map((code) => {
+        const own = items.filter((item) => item.processCodes?.includes(code));
+        return {
+          code,
+          name: processes.find((p) => p.code === code)!.name,
+          types: [...new Set(own.flatMap((item) => item.types ?? []))],
+          hasActiveTemplate: activeTemplates.some((t) => t.processCode === code),
+        };
       }),
     };
   }
@@ -216,7 +213,7 @@ export class WorklogV2Service {
   }
 
   private assertProjectProcess(project: Project, processCode: string) {
-    if (!project.plan?.template?.items?.some((item) => item.processCode === processCode)) {
+    if (!project.plan?.template?.items?.some((item) => item.processCodes?.includes(processCode))) {
       throw new BadRequestException('이 프로젝트의 공정 템플릿에 없는 공정입니다.');
     }
   }

@@ -22,7 +22,7 @@ export class ProcessTemplateItem {
   @Column({ type: 'int' })
   order: number;
 
-  /** 작업일지 공정 코드 (worklog_processes.code) */
-  @Column({ type: 'varchar', length: 50, nullable: true })
-  processCode: string | null;
+  /** 작업일지 공정 코드 목록 (worklog_processes.code). 한 생산계획 공정에 여러 작업일지 공정을 연결한다 */
+  @Column({ type: 'jsonb', nullable: true })
+  processCodes: string[] | null;
 }
