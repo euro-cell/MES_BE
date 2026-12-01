@@ -69,7 +69,7 @@ export interface Proto4Series {
   /** 분산형에서만 사용 */
   xValues?: (number | null)[];
   categories: string[];
-  /** 원형 계열의 조각별 색 */
+  /** 원형의 조각별 색, 또는 개별 지정된 막대 색 */
   pointColors?: string[];
   showLine: boolean;
   showMarker: boolean;
@@ -109,6 +109,32 @@ export interface Proto4Chart {
   y2Axis: Proto4Axis | null;
 }
 
+/** 시트에 그린 도형(직사각형, 텍스트 상자, 선). 위치는 이미지와 같은 px */
+export interface Proto4Shape {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** line이 아닌 도형은 모두 box(직사각형 또는 타원)로 그린다. */
+  kind: 'line' | 'box';
+  ellipse: boolean;
+  flipH: boolean;
+  flipV: boolean;
+  /** dash는 DrawingML prstDash 값(solid, dash, sysDash 등) */
+  line: { color: string; width: number; dash: string } | null;
+  fill: string | null;
+  headArrow: boolean;
+  tailArrow: boolean;
+  vAlign: 'top' | 'middle' | 'bottom';
+  wrap: boolean;
+  paragraphs: Proto4Paragraph[];
+}
+
+export interface Proto4Paragraph {
+  align: 'left' | 'center' | 'right';
+  runs: Proto4Run[];
+}
+
 export interface Proto4Sheet {
   name: string;
   hidden: boolean;
@@ -120,6 +146,7 @@ export interface Proto4Sheet {
   cells: Proto4Cell[];
   images: Proto4Image[];
   charts: Proto4Chart[];
+  shapes: Proto4Shape[];
 }
 
 export interface Proto4Workbook {

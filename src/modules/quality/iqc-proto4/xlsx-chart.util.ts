@@ -1,7 +1,9 @@
 import * as path from 'path';
 import JSZip from 'jszip';
 import { child, childrenOf, descendants, parseXml, val, XmlNode } from './xlsx-xml.util';
-import { Proto4Axis, Proto4Chart, Proto4Series, Proto4SeriesType } from './iqc-proto4.types';
+import { fillColor } from './xlsx-color.util';
+import { parseShape } from './xlsx-shape.util';
+import { Proto4Axis, Proto4Chart, Proto4Series, Proto4SeriesType, Proto4Shape } from './iqc-proto4.types';
 
 /** 시트의 앵커 위치. col/row는 0부터, 오프셋과 크기는 EMU */
 export interface ChartAnchor {
@@ -13,6 +15,16 @@ export interface ChartAnchor {
 export interface ParsedChart {
   anchor: ChartAnchor;
   chart: Omit<Proto4Chart, 'x' | 'y' | 'w' | 'h'>;
+}
+
+export interface ParsedShape {
+  anchor: ChartAnchor;
+  shape: Omit<Proto4Shape, 'x' | 'y' | 'w' | 'h'>;
+}
+
+export interface ParsedDrawing {
+  charts: ParsedChart[];
+  shapes: ParsedShape[];
 }
 
 export interface ChartContext {
@@ -36,23 +48,6 @@ const GROUP_TYPES: Record<string, Proto4SeriesType> = {
   doughnutChart: 'doughnut',
 };
 
-const SCHEME_INDEX: Record<string, number> = {
-  lt1: 0,
-  bg1: 0,
-  dk1: 1,
-  tx1: 1,
-  lt2: 2,
-  bg2: 2,
-  dk2: 3,
-  tx2: 3,
-  accent1: 4,
-  accent2: 5,
-  accent3: 6,
-  accent4: 7,
-  accent5: 8,
-  accent6: 9,
-};
-
 async function readXml(zip: JSZip, file: string): Promise<XmlNode | undefined> {
   const entry = zip.file(file);
   return entry ? parseXml(await entry.async('string')) : undefined;
@@ -67,52 +62,6 @@ async function readRels(zip: JSZip, file: string): Promise<Map<string, { type: s
       return [r.attrs.Id, { type: r.attrs.Type, target }];
     }),
   );
-}
-
-function adjustLuminance(hex: string, mod: number, off: number): string {
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  const s = max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1));
-  let h = 0;
-  if (max !== min) {
-    if (max === r) h = ((g - b) / (max - min) + 6) % 6;
-    else if (max === g) h = (b - r) / (max - min) + 2;
-    else h = (r - g) / (max - min) + 4;
-  }
-  const nl = Math.min(1, Math.max(0, l * mod + off));
-  const c = (1 - Math.abs(2 * nl - 1)) * s;
-  const x = c * (1 - Math.abs((h % 2) - 1));
-  const rgb = [
-    [c, x, 0],
-    [x, c, 0],
-    [0, c, x],
-    [0, x, c],
-    [x, 0, c],
-    [c, 0, x],
-  ][Math.floor(h) % 6];
-  return rgb
-    .map((v) =>
-      Math.round((v + nl - c / 2) * 255)
-        .toString(16)
-        .padStart(2, '0'),
-    )
-    .join('');
-}
-
-function fillColor(fill: XmlNode | undefined, themeColors: string[]): string | null {
-  const node = fill?.children[0];
-  if (!node) return null;
-  let base: string | undefined;
-  if (node.name === 'srgbClr') base = node.attrs.val;
-  else if (node.name === 'sysClr') base = node.attrs.lastClr;
-  else if (node.name === 'schemeClr') base = themeColors[SCHEME_INDEX[node.attrs.val]];
-  if (!base) return null;
-  const mod = val(node, 'lumMod');
-  const off = val(node, 'lumOff');
-  if (mod || off) base = adjustLuminance(base, mod ? Number(mod) / 100000 : 1, off ? Number(off) / 100000 : 0);
-  return `#${base}`;
 }
 
 function richText(title: XmlNode | undefined): string {
@@ -218,11 +167,13 @@ function parseSeries(ser: XmlNode, type: Proto4SeriesType, group: XmlNode, ctx: 
     const numericX = x.nums.some((n) => n !== null);
     out.xValues = numericX ? x.nums : y.nums.map((_, i) => i + 1);
   }
-  if (type === 'pie' || type === 'doughnut') {
-    const points = childrenOf(ser, 'dPt');
+  // 원형은 조각마다 색이 다르고, 막대는 따로 지정한 막대(dPt)만 계열 색과 다르다.
+  const isPie = type === 'pie' || type === 'doughnut';
+  const points = childrenOf(ser, 'dPt');
+  if (isPie || (type === 'bar' && points.length)) {
     out.pointColors = y.nums.map((_, i) => {
       const point = points.find((p) => Number(val(p, 'idx')) === i);
-      return fillColor(child(point, 'spPr/solidFill'), ctx.themeColors) ?? accent(i);
+      return fillColor(child(point, 'spPr/solidFill'), ctx.themeColors) ?? (isPie ? accent(i) : color);
     });
   }
   return out;
@@ -303,10 +254,10 @@ function parseAnchor(node: XmlNode): ChartAnchor | null {
   };
 }
 
-/** ExcelJS는 차트를 버리므로 zip을 직접 열어 시트 이름별 차트 목록을 만든다. */
-export async function parseXlsxCharts(buffer: Buffer, ctx: ChartContext): Promise<Map<string, ParsedChart[]>> {
+/** ExcelJS는 차트와 도형을 버리므로 zip을 직접 열어 시트 이름별 목록을 만든다. */
+export async function parseXlsxDrawings(buffer: Buffer, ctx: ChartContext): Promise<Map<string, ParsedDrawing>> {
   const zip = await JSZip.loadAsync(buffer);
-  const result = new Map<string, ParsedChart[]>();
+  const result = new Map<string, ParsedDrawing>();
   const workbook = await readXml(zip, 'xl/workbook.xml');
   const workbookRels = await readRels(zip, 'xl/workbook.xml');
 
@@ -314,6 +265,7 @@ export async function parseXlsxCharts(buffer: Buffer, ctx: ChartContext): Promis
     const sheetPath = workbookRels.get(sheet.attrs.id)?.target;
     if (!sheetPath) continue;
     const charts: ParsedChart[] = [];
+    const shapes: ParsedShape[] = [];
     for (const drawing of (await readRels(zip, sheetPath)).values()) {
       if (!drawing.type.endsWith('/drawing')) continue;
       const drawingXml = await readXml(zip, drawing.target);
@@ -321,6 +273,8 @@ export async function parseXlsxCharts(buffer: Buffer, ctx: ChartContext): Promis
       for (const node of child(drawingXml, 'wsDr')?.children ?? []) {
         const anchor = parseAnchor(node);
         if (!anchor) continue;
+        const shape = parseShape(node, ctx.themeColors);
+        if (shape) shapes.push({ anchor, shape });
         for (const ref of descendants(node, 'chart')) {
           const target = drawingRels.get(ref.attrs.id)?.target;
           const chartXml = target ? await readXml(zip, target) : undefined;
@@ -328,7 +282,7 @@ export async function parseXlsxCharts(buffer: Buffer, ctx: ChartContext): Promis
         }
       }
     }
-    result.set(sheet.attrs.name, charts);
+    result.set(sheet.attrs.name, { charts, shapes });
   }
   return result;
 }

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import * as path from 'path';
 import * as ExcelJS from 'exceljs';
 import { formatCellNumber } from './xlsx-number-format.util';
-import { ChartContext, parseXlsxCharts } from './xlsx-chart.util';
+import { ChartAnchor, ChartContext, parseXlsxDrawings } from './xlsx-chart.util';
 import {
   Proto4Border,
   Proto4Cell,
@@ -254,18 +254,30 @@ function richTextRuns(value: ExcelJS.CellValue, theme: ThemeInfo): Proto4Run[] |
   });
 }
 
-/** 열/행 번호를 시트 좌상단 기준 px로 바꾼다. 데이터 범위 밖의 열/행은 기본 크기로 계산한다. */
-function sheetPositions(ws: ExcelJS.Worksheet, sheet: Proto4Sheet) {
-  const defaultColPx = Math.round((ws.properties.defaultColWidth ?? DEFAULT_COL_WIDTH_CHARS) * 7 + 5);
-  const defaultRowPx = Math.round(((ws.properties.defaultRowHeight ?? DEFAULT_ROW_HEIGHT_PT) * 96) / 72);
-  const sum = (sizes: number[], count: number, fallback: number) => {
+/** 열 너비(px). col은 1부터 */
+function columnPx(ws: ExcelJS.Worksheet, col: number): number {
+  const column = ws.getColumn(col);
+  const width = column.width ?? ws.properties.defaultColWidth ?? DEFAULT_COL_WIDTH_CHARS;
+  return column.hidden ? 0 : Math.round(width * 7 + 5);
+}
+
+/** 행 높이(px). row는 1부터 */
+function rowPx(ws: ExcelJS.Worksheet, rowNumber: number): number {
+  const row = ws.findRow(rowNumber);
+  const height = row?.height ?? ws.properties.defaultRowHeight ?? DEFAULT_ROW_HEIGHT_PT;
+  return row?.hidden ? 0 : Math.round((height * 96) / 72);
+}
+
+/** 0부터 세는 열/행 번호를 시트 좌상단 기준 px로 바꾼다. 데이터 범위 밖의 열/행도 지정된 크기를 따른다. */
+function sheetPositions(ws: ExcelJS.Worksheet) {
+  const sum = (count: number, size: (n: number) => number) => {
     let total = 0;
-    for (let i = 0; i < count; i++) total += sizes[i] ?? fallback;
+    for (let n = 1; n <= count; n++) total += size(n);
     return total;
   };
   return {
-    colX: (col: number) => sum(sheet.colWidths, col, defaultColPx),
-    rowY: (row: number) => sum(sheet.rowHeights, row, defaultRowPx),
+    colX: (col: number) => sum(col, (n) => columnPx(ws, n)),
+    rowY: (row: number) => sum(row, (n) => rowPx(ws, n)),
   };
 }
 
@@ -327,24 +339,32 @@ export class IqcProto4Service {
     const images: string[] = [];
     const imageIndex = new Map<string, number>();
     wb.worksheets.forEach((ws, i) => {
-      sheets[i].images = this.parseImages(ws, sheets[i], wb, images, imageIndex);
+      sheets[i].images = this.parseImages(ws, wb, images, imageIndex);
     });
 
-    const charts = await parseXlsxCharts(file.buffer, {
+    const drawings = await parseXlsxDrawings(file.buffer, {
       themeColors: theme.colors,
       readRef: (formula) => readRef(wb, formula),
       formatNumber: formatCellNumber,
     });
     wb.worksheets.forEach((ws, i) => {
-      const place = sheetPositions(ws, sheets[i]);
-      sheets[i].charts = (charts.get(ws.name) ?? []).flatMap(({ anchor, chart }) => {
-        const { from, to, ext } = anchor;
+      const place = sheetPositions(ws);
+      const toBox = ({ from, to, ext }: ChartAnchor) => {
         const x = place.colX(from.col) + from.colOff / EMU_PER_PX;
         const y = place.rowY(from.row) + from.rowOff / EMU_PER_PX;
         const w = to ? place.colX(to.col) + to.colOff / EMU_PER_PX - x : (ext?.cx ?? 0) / EMU_PER_PX;
         const h = to ? place.rowY(to.row) + to.rowOff / EMU_PER_PX - y : (ext?.cy ?? 0) / EMU_PER_PX;
-        if (w <= 0 || h <= 0) return [];
-        return [{ ...chart, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }];
+        return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+      };
+      const drawing = drawings.get(ws.name);
+      sheets[i].charts = (drawing?.charts ?? []).flatMap(({ anchor, chart }) => {
+        const box = toBox(anchor);
+        return box.w > 0 && box.h > 0 ? [{ ...chart, ...box }] : [];
+      });
+      // 수직선과 수평선은 폭이나 높이가 0이므로 음수만 버린다.
+      sheets[i].shapes = (drawing?.shapes ?? []).flatMap(({ anchor, shape }) => {
+        const box = toBox(anchor);
+        return box.w >= 0 && box.h >= 0 ? [{ ...shape, ...box }] : [];
       });
     });
     return { workbook: { styles, images, sheets }, fileName };
@@ -358,12 +378,6 @@ export class IqcProto4Service {
       .filter((m): m is Proto4Merge => m !== null);
     const mergeByMaster = new Map(mergeRanges.map((m) => [`${m.r},${m.c}`, m]));
 
-    const defaultColWidth = ws.properties.defaultColWidth ?? DEFAULT_COL_WIDTH_CHARS;
-    const columnPx = (c: number) => {
-      const col = ws.getColumn(c);
-      return col.hidden ? 0 : Math.round((col.width ?? defaultColWidth) * 7 + 5);
-    };
-
     // 병합 영역의 오른쪽/아래 테두리는 마스터가 아니라 가장자리 셀에 저장되어 있다.
     const edgeBorder = (r: number, c: number, side: 'top' | 'right' | 'bottom' | 'left') =>
       mapBorder(ws.getCell(r + 1, c + 1).style.border?.[side], theme);
@@ -374,7 +388,7 @@ export class IqcProto4Service {
 
         const merge = mergeByMaster.get(`${rowNumber - 1},${colNumber - 1}`);
         let widthPx = 0;
-        for (let c = colNumber; c < colNumber + (merge?.colSpan ?? 1); c++) widthPx += columnPx(c);
+        for (let c = colNumber; c < colNumber + (merge?.colSpan ?? 1); c++) widthPx += columnPx(ws, c);
         const digitPx = (DIGIT_PX_AT_11PT * (cell.style?.font?.size ?? 11)) / 11;
         const value = cellValue(cell);
         const text = valueToText(value, cell.numFmt, Math.floor((widthPx - CELL_INSET_PX) / digitPx));
@@ -425,14 +439,10 @@ export class IqcProto4Service {
     }
 
     const colWidths: number[] = [];
-    for (let c = 1; c <= colCount; c++) colWidths.push(columnPx(c));
+    for (let c = 1; c <= colCount; c++) colWidths.push(columnPx(ws, c));
 
-    const defaultRowHeight = ws.properties.defaultRowHeight ?? DEFAULT_ROW_HEIGHT_PT;
     const rowHeights: number[] = [];
-    for (let r = 1; r <= rowCount; r++) {
-      const row = ws.findRow(r);
-      rowHeights.push(row?.hidden ? 0 : Math.round(((row?.height ?? defaultRowHeight) * 96) / 72));
-    }
+    for (let r = 1; r <= rowCount; r++) rowHeights.push(rowPx(ws, r));
 
     return {
       name: ws.name,
@@ -445,17 +455,12 @@ export class IqcProto4Service {
       cells,
       images: [],
       charts: [],
+      shapes: [],
     };
   }
 
-  private parseImages(
-    ws: ExcelJS.Worksheet,
-    sheet: Proto4Sheet,
-    wb: ExcelJS.Workbook,
-    images: string[],
-    imageIndex: Map<string, number>,
-  ): Proto4Image[] {
-    const { colX, rowY } = sheetPositions(ws, sheet);
+  private parseImages(ws: ExcelJS.Worksheet, wb: ExcelJS.Workbook, images: string[], imageIndex: Map<string, number>): Proto4Image[] {
+    const { colX, rowY } = sheetPositions(ws);
 
     const out: Proto4Image[] = [];
     for (const item of ws.getImages()) {
