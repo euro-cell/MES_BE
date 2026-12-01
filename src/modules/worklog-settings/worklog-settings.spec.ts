@@ -16,6 +16,7 @@ import { WorklogMappingService } from './worklog-mapping.service';
 import { expandGroupMappings, validateMappings } from './worklog-mapping.util';
 import { readWorkbookSheets } from './worklog-sheet.util';
 import { ProcessTemplateService } from '../process-template/process-template.service';
+import { ensureSystemFields } from './system-fields.seeder';
 
 /** 서비스가 사용하는 범위만 구현한 메모리 저장소 */
 class FakeDb {
@@ -393,5 +394,34 @@ describe('공정 템플릿 processCodes 유지', () => {
     });
 
     expect(result.items.map((item: any) => item.processCodes)).toEqual([['binder', 'slurry'], null, null]);
+  });
+});
+
+describe('공정별 시스템 필드', () => {
+  const run = async (processCode: string, existing: object[]) => {
+    const added: any[] = [];
+    const removed: any[] = [];
+    const repo: any = {
+      find: async () => existing,
+      create: (rows: unknown) => rows,
+      save: async (rows: any[]) => added.push(...rows),
+      remove: async (rows: any[]) => removed.push(...rows),
+    };
+    await ensureSystemFields(repo, processCode);
+    return { added: added.map((f) => f.key), removed: removed.map((f) => f.key) };
+  };
+
+  it('코팅은 단일 생산 LOT를 만들지 않고 기존 것은 삭제한다', async () => {
+    const result = await run('coating', [
+      { key: 'productionLot', isSystem: true },
+      { key: 'coatingLot', isSystem: false },
+    ]);
+
+    expect(result.added).not.toContain('productionLot');
+    expect(result.removed).toEqual(['productionLot']);
+  });
+
+  it('바인더는 생산 LOT를 유지한다', async () => {
+    expect((await run('binder', [])).added).toContain('productionLot');
   });
 });

@@ -96,8 +96,8 @@ export class Worklog {
   template: WorklogTemplate;
 
   @Index()
-  @Column({ type: 'varchar', length: 100 })
-  productionLot: string;
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  productionLot: string | null;
 
   @Column({ type: 'jsonb', default: {} })
   data: Record<string, unknown>;

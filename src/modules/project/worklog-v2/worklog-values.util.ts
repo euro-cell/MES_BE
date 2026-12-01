@@ -22,7 +22,7 @@ export const COLUMN_MAX_LENGTH: Record<string, number | null> = {
 };
 
 /** DB에서 not null인 컬럼 */
-export const REQUIRED_COLUMNS = ['manufactureDate', 'worker', 'line', 'shift', 'productionLot'];
+export const REQUIRED_COLUMNS = ['manufactureDate', 'worker', 'line', 'shift'];
 
 export interface ValidationResult {
   values: WorklogValues;
