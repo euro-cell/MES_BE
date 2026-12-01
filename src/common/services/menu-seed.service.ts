@@ -16,24 +16,25 @@ export class MenuSeedService implements OnApplicationBootstrap {
   async onApplicationBootstrap() {
     const count = await this.menuRepo.count();
     if (count === 0) await this.seed();
-    await this.ensureWorklogSettingsMenu();
+    await this.ensureProductionMenu(MenuName.PROCESS_TEMPLATE, '/project/process-templates');
+    await this.ensureProductionMenu(MenuName.WORKLOG_SETTINGS, '/project/worklog-settings');
   }
 
   /** 기존 DB에도 추가되도록 전체 시드와 별도로, 메뉴가 없을 때만 넣는다. */
-  private async ensureWorklogSettingsMenu() {
-    const exists = await this.menuRepo.findOne({ where: { name: MenuName.WORKLOG_SETTINGS } });
+  private async ensureProductionMenu(name: MenuName, path: string) {
+    const exists = await this.menuRepo.findOne({ where: { name } });
     if (exists) return;
 
     const parent = await this.menuRepo.findOne({ where: { name: '생산 관리', parentId: IsNull() } });
     if (!parent) {
-      this.logger.warn(`'생산 관리' 메뉴가 없어 '${MenuName.WORKLOG_SETTINGS}' 메뉴를 추가하지 못했습니다.`);
+      this.logger.warn(`'생산 관리' 메뉴가 없어 '${name}' 메뉴를 추가하지 못했습니다.`);
       return;
     }
 
     const siblings = await this.menuRepo.find({ where: { parentId: parent.id } });
     await this.menuRepo.save({
-      name: MenuName.WORKLOG_SETTINGS,
-      path: '/project/worklog-settings',
+      name,
+      path,
       parentId: parent.id,
       displayOrder: Math.max(0, ...siblings.map((menu) => menu.displayOrder)) + 1,
     });
