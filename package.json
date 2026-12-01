@@ -38,11 +38,11 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1153.0",
     "@aws-sdk/s3-request-presigner": "3.1153.0",
-    "@nestjs/common": "12.2.0",
+    "@nestjs/common": "12.6.3",
     "@nestjs/config": "12.0.1",
-    "@nestjs/core": "12.2.0",
+    "@nestjs/core": "12.6.3",
     "@nestjs/passport": "12.0.0",
-    "@nestjs/platform-express": "12.2.0",
+    "@nestjs/platform-express": "12.6.3",
     "@nestjs/schedule": "12.0.2",
     "@nestjs/swagger": "12.0.2",
     "@nestjs/typeorm": "12.0.2",
@@ -53,7 +53,7 @@
     "exceljs": "4.4.0",
     "express-session": "1.19.0",
     "jszip": "3.10.1",
-    "multer": "2.4.0",
+    "multer": "2.5.0",
     "passport": "0.7.0",
     "passport-local": "1.0.0",
     "pg": "8.23.1",
@@ -67,9 +67,9 @@
   "devDependencies": {
     "@eslint/eslintrc": "3.3.7",
     "@eslint/js": "9.39.5",
-    "@nestjs/cli": "12.0.10",
-    "@nestjs/schematics": "12.0.10",
-    "@nestjs/testing": "12.2.0",
+    "@nestjs/cli": "12.0.15",
+    "@nestjs/schematics": "12.0.17",
+    "@nestjs/testing": "12.6.3",
     "@types/bcrypt": "6.0.0",
     "@types/connect-pg-simple": "7.0.3",
     "@types/express": "5.0.6",
@@ -93,13 +93,20 @@
     "ts-node": "10.9.2",
     "tsconfig-paths": "4.2.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.0"
+    "typescript-eslint": "8.74.0"
   },
   "overrides": {
     "uuid": "11.1.1",
-    "qs": "6.15.2",
-    "fast-uri": "3.1.2",
-    "tmp": "0.2.7"
+    "qs": "6.17.1",
+    "fast-uri": "3.1.9",
+    "tmp": "0.2.7",
+    "typeorm": {
+      "glob": "14.0.6"
+    },
+    "test-exclude": {
+      "glob": "14.0.6",
+      "minimatch": "11.0.1"
+    }
   },
   "jest": {
     "moduleFileExtensions": [
