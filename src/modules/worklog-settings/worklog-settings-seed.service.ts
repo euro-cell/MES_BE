@@ -3,7 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { WorklogProcess } from '../../common/entities/worklog-template/worklog-process.entity';
 import { WorklogField } from '../../common/entities/worklog-template/worklog-field.entity';
+import { WorklogFieldGroup } from '../../common/entities/worklog-template/worklog-field-group.entity';
 import { DEFAULT_WORKLOG_PROCESSES } from './system-fields.constant';
+import { ensureDefaultFields } from './default-fields.seeder';
 import { ensureSystemFields } from './system-fields.seeder';
 
 @Injectable()
@@ -13,6 +15,8 @@ export class WorklogSettingsSeedService implements OnApplicationBootstrap {
     private readonly processRepo: Repository<WorklogProcess>,
     @InjectRepository(WorklogField)
     private readonly fieldRepo: Repository<WorklogField>,
+    @InjectRepository(WorklogFieldGroup)
+    private readonly groupRepo: Repository<WorklogFieldGroup>,
   ) {}
 
   async onApplicationBootstrap() {
@@ -24,6 +28,7 @@ export class WorklogSettingsSeedService implements OnApplicationBootstrap {
     // 설정 API로 추가한 공정에도 이후 늘어난 시스템 필드를 채운다.
     for (const { code } of await this.processRepo.find()) {
       await ensureSystemFields(this.fieldRepo, code);
+      await ensureDefaultFields(this.fieldRepo, this.groupRepo, code);
     }
   }
 }

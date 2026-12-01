@@ -17,6 +17,9 @@ import { expandGroupMappings, validateMappings } from './worklog-mapping.util';
 import { readWorkbookSheets } from './worklog-sheet.util';
 import { ProcessTemplateService } from '../process-template/process-template.service';
 import { ensureSystemFields } from './system-fields.seeder';
+import { ensureDefaultFields } from './default-fields.seeder';
+import { DEFAULT_PROCESS_FIELDS } from './default-fields.constant';
+import { getSystemFields } from './system-fields.constant';
 
 /** 서비스가 사용하는 범위만 구현한 메모리 저장소 */
 class FakeDb {
@@ -423,5 +426,44 @@ describe('공정별 시스템 필드', () => {
 
   it('바인더는 생산 LOT를 유지한다', async () => {
     expect((await run('binder', [])).added).toContain('productionLot');
+  });
+});
+
+describe('공정별 기본 필드', () => {
+  it.each(Object.entries(DEFAULT_PROCESS_FIELDS))('%s의 key는 겹치지 않고 블록이 정의되어 있다', (processCode, { groups, fields }) => {
+    const keys = [...getSystemFields(processCode), ...fields, ...groups].map((item) => item.key);
+    expect(new Set(keys).size).toBe(keys.length);
+
+    const groupKeys = groups.map((g) => g.key);
+    expect(fields.filter((f) => f.groupKey && !groupKeys.includes(f.groupKey))).toEqual([]);
+  });
+
+  const createRepo = (rows: any[]): any => ({
+    find: async () => rows,
+    create: (items: unknown) => items,
+    save: async (items: any[]) => rows.push(...items),
+  });
+
+  it('없는 것만 추가하고 이미 있는 필드는 바꾸지 않는다', async () => {
+    const fields = [{ key: 'viscosity', label: '바꾼 이름' }];
+    const groups: any[] = [];
+
+    await ensureDefaultFields(createRepo(fields), createRepo(groups), 'binder');
+    await ensureDefaultFields(createRepo(fields), createRepo(groups), 'binder');
+
+    const defaults = DEFAULT_PROCESS_FIELDS.binder;
+    expect(fields).toHaveLength(defaults.fields.length);
+    expect(fields[0].label).toBe('바꾼 이름');
+    expect(groups).toHaveLength(defaults.groups.length);
+  });
+
+  it('블록 key를 필드가 사용 중이면 그 블록과 하위 필드는 추가하지 않는다', async () => {
+    const fields: any[] = [{ key: 'materials' }];
+    const groups: any[] = [];
+
+    await ensureDefaultFields(createRepo(fields), createRepo(groups), 'binder');
+
+    expect(groups.map((g) => g.key)).not.toContain('materials');
+    expect(fields.filter((f) => f.groupKey === 'materials')).toEqual([]);
   });
 });
