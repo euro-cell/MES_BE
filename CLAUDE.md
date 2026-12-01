@@ -19,15 +19,8 @@ npm run build        # Compile TypeScript to dist/
 npm run start:prod   # Run compiled production build
 npm run lint         # ESLint with auto-fix
 npm run format       # Prettier format
-npm run test         # Run unit tests
-npm run test:cov     # Jest with coverage
 npm run migration:run    # Build + run TypeORM migrations
 npm run migration:revert # Build + revert last migration
-```
-
-Run a single test file:
-```bash
-npx jest src/modules/auth/auth.service.spec.ts
 ```
 
 ## Environment Setup
