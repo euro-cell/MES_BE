@@ -98,12 +98,14 @@ function parseAxis(axis: XmlNode | undefined): Proto4Axis {
     min: num('scaling/min'),
     max: num('scaling/max'),
     majorUnit: num('majorUnit'),
+    minorUnit: num('minorUnit'),
     decimals: formatDecimals(numFmt),
     percent: !!numFmt?.includes('%'),
     reverse: val(axis, 'scaling/orientation') === 'maxMin',
     log: !!child(axis, 'scaling/logBase'),
     hidden: !axis || val(axis, 'delete') === '1',
     gridlines: !!child(axis, 'majorGridlines'),
+    minorGridlines: !!child(axis, 'minorGridlines'),
   };
 }
 
@@ -208,6 +210,7 @@ function parseChart(xml: XmlNode, ctx: ChartContext): ParsedChart['chart'] {
     legend,
     horizontal,
     stacked: grouping === 'stacked' || grouping === 'percentStacked',
+    dataTable: !!child(plotArea, 'dTable'),
     series,
     xAxis: parseAxis(xAxis),
     yAxis: parseAxis(yAxis),

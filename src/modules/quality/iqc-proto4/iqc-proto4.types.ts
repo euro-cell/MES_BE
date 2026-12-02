@@ -84,12 +84,15 @@ export interface Proto4Axis {
   min: number | null;
   max: number | null;
   majorUnit: number | null;
+  /** 보조 눈금선 간격. 없으면 주 눈금 간격의 1/5 */
+  minorUnit: number | null;
   decimals: number | null;
   percent: boolean;
   reverse: boolean;
   log: boolean;
   hidden: boolean;
   gridlines: boolean;
+  minorGridlines: boolean;
 }
 
 /** 위치는 이미지와 같은 시트 좌상단 기준 px */
@@ -102,6 +105,8 @@ export interface Proto4Chart {
   legend: 'top' | 'bottom' | 'left' | 'right' | null;
   horizontal: boolean;
   stacked: boolean;
+  /** 차트 아래에 항목별 값을 표로 보여 주는 데이터 표 */
+  dataTable: boolean;
   /** 비어 있으면 지원하지 않는 차트 종류 */
   series: Proto4Series[];
   xAxis: Proto4Axis;
