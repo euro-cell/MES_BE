@@ -20,9 +20,14 @@ export class WorklogSettingsSeedService implements OnApplicationBootstrap {
   ) {}
 
   async onApplicationBootstrap() {
-    for (const process of DEFAULT_WORKLOG_PROCESSES) {
+    for (const { legacyName, ...process } of DEFAULT_WORKLOG_PROCESSES) {
       const exists = await this.processRepo.findOne({ where: { code: process.code } });
-      if (!exists) await this.processRepo.save(this.processRepo.create(process));
+      if (!exists) {
+        await this.processRepo.save(this.processRepo.create(process));
+      } else if (exists.name === legacyName) {
+        // 예전 한글 기본 이름 그대로인 경우만 바꾸고, 직접 바꾼 이름은 건드리지 않는다.
+        await this.processRepo.update({ code: process.code }, { name: process.name });
+      }
     }
 
     // 설정 API로 추가한 공정에도 이후 늘어난 시스템 필드를 채운다.

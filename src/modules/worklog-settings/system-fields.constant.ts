@@ -1,12 +1,13 @@
 import { WorklogFieldType } from '../../common/enums/worklog.enum';
 
+/** 공정 이름은 생산 관리 화면의 공정명과 같게 영문으로 둔다. legacyName은 예전 한글 이름이다. */
 export const DEFAULT_WORKLOG_PROCESSES = [
-  { code: 'binder', name: '바인더', displayOrder: 1 },
-  { code: 'slurry', name: '슬러리', displayOrder: 2 },
-  { code: 'coating', name: '코팅', displayOrder: 3 },
-  { code: 'press', name: '프레스', displayOrder: 4 },
-  { code: 'slitting', name: '슬리팅', displayOrder: 5 },
-  { code: 'winding', name: '와인딩', displayOrder: 6 },
+  { code: 'binder', name: 'Binder', legacyName: '바인더', displayOrder: 1 },
+  { code: 'slurry', name: 'Slurry Mixing', legacyName: '슬러리', displayOrder: 2 },
+  { code: 'coating', name: 'Coating', legacyName: '코팅', displayOrder: 3 },
+  { code: 'press', name: 'Press', legacyName: '프레스', displayOrder: 4 },
+  { code: 'slitting', name: 'Slitting', legacyName: '슬리팅', displayOrder: 5 },
+  { code: 'winding', name: 'Winding', legacyName: '와인딩', displayOrder: 6 },
 ];
 
 export interface SystemFieldDefinition {
