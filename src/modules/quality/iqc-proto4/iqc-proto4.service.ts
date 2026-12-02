@@ -5,7 +5,7 @@ import { formatCellNumber } from './xlsx-number-format.util';
 import JSZip from 'jszip';
 import { ChartContext, parseXlsxDrawings } from './xlsx-chart.util';
 import { parseXlsxOles } from './xlsx-ole.util';
-import { DrawingAnchor } from './xlsx-zip.util';
+import { DrawingAnchor, openXlsxZip } from './xlsx-zip.util';
 import {
   Proto4Border,
   Proto4Cell,
@@ -316,8 +316,11 @@ export class IqcProto4Service {
     }
 
     const wb = new ExcelJS.Workbook();
+    let zip: JSZip;
     try {
-      await wb.xlsx.load(file.buffer as unknown as ExcelJS.Buffer);
+      const opened = await openXlsxZip(file.buffer);
+      zip = opened.zip;
+      await wb.xlsx.load(opened.buffer as unknown as ExcelJS.Buffer);
     } catch {
       throw new BadRequestException('xlsx 파일을 읽을 수 없습니다.');
     }
@@ -345,7 +348,6 @@ export class IqcProto4Service {
       sheets[i].images = this.parseImages(ws, wb, images, imageIndex);
     });
 
-    const zip = await JSZip.loadAsync(file.buffer);
     const oles = await parseXlsxOles(zip);
     const drawings = await parseXlsxDrawings(zip, {
       themeColors: theme.colors,

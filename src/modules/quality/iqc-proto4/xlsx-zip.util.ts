@@ -9,6 +9,22 @@ export interface DrawingAnchor {
   ext?: { cx: number; cy: number };
 }
 
+/**
+ * xlsx를 zip으로 연다. 일부 도구가 만든 파일은 zip 안의 경로 구분자가 역슬래시(xl\media\image1.png)라
+ * ExcelJS와 JSZip이 부품을 찾지 못한다. 이 경우 슬래시로 바꿔 다시 묶는다.
+ */
+export async function openXlsxZip(buffer: Buffer): Promise<{ zip: JSZip; buffer: Buffer }> {
+  const zip = await JSZip.loadAsync(buffer);
+  if (!Object.keys(zip.files).some((name) => name.includes('\\'))) return { zip, buffer };
+
+  const fixed = new JSZip();
+  for (const [name, entry] of Object.entries(zip.files)) {
+    if (!entry.dir) fixed.file(name.replace(/\\/g, '/'), await entry.async('nodebuffer'));
+  }
+  const fixedBuffer = await fixed.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  return { zip: fixed, buffer: fixedBuffer };
+}
+
 export async function readXml(zip: JSZip, file: string): Promise<XmlNode | undefined> {
   const entry = zip.file(file);
   return entry ? parseXml(await entry.async('string')) : undefined;
