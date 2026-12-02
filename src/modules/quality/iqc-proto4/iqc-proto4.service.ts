@@ -2,7 +2,10 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import * as path from 'path';
 import * as ExcelJS from 'exceljs';
 import { formatCellNumber } from './xlsx-number-format.util';
-import { ChartAnchor, ChartContext, parseXlsxDrawings } from './xlsx-chart.util';
+import JSZip from 'jszip';
+import { ChartContext, parseXlsxDrawings } from './xlsx-chart.util';
+import { parseXlsxOles } from './xlsx-ole.util';
+import { DrawingAnchor } from './xlsx-zip.util';
 import {
   Proto4Border,
   Proto4Cell,
@@ -342,14 +345,16 @@ export class IqcProto4Service {
       sheets[i].images = this.parseImages(ws, wb, images, imageIndex);
     });
 
-    const drawings = await parseXlsxDrawings(file.buffer, {
+    const zip = await JSZip.loadAsync(file.buffer);
+    const oles = await parseXlsxOles(zip);
+    const drawings = await parseXlsxDrawings(zip, {
       themeColors: theme.colors,
       readRef: (formula) => readRef(wb, formula),
       formatNumber: formatCellNumber,
     });
     wb.worksheets.forEach((ws, i) => {
       const place = sheetPositions(ws);
-      const toBox = ({ from, to, ext }: ChartAnchor) => {
+      const toBox = ({ from, to, ext }: DrawingAnchor) => {
         const x = place.colX(from.col) + from.colOff / EMU_PER_PX;
         const y = place.rowY(from.row) + from.rowOff / EMU_PER_PX;
         const w = to ? place.colX(to.col) + to.colOff / EMU_PER_PX - x : (ext?.cx ?? 0) / EMU_PER_PX;
@@ -360,6 +365,25 @@ export class IqcProto4Service {
       sheets[i].charts = (drawing?.charts ?? []).flatMap(({ anchor, chart }) => {
         const box = toBox(anchor);
         return box.w > 0 && box.h > 0 ? [{ ...chart, ...box }] : [];
+      });
+      sheets[i].oles = (oles.get(ws.name) ?? []).flatMap(({ anchor, progId, icon, preview, file }) => {
+        const box = toBox(anchor);
+        if (box.w <= 0 || box.h <= 0) return [];
+        // EMF 같은 형식은 브라우저가 그리지 못하므로 미리보기 없이 내려보낸다.
+        const mime = preview ? IMAGE_MIME[preview.ext] : undefined;
+        let previewIndex = -1;
+        if (preview && mime) {
+          images.push(`data:${mime};base64,${preview.data.toString('base64')}`);
+          previewIndex = images.length - 1;
+        }
+        const attachment = file
+          ? {
+              name: file.name,
+              mime: path.extname(file.name).toLowerCase() === '.pdf' ? 'application/pdf' : 'application/octet-stream',
+              data: file.data.toString('base64'),
+            }
+          : null;
+        return [{ ...box, progId, icon, preview: previewIndex, file: attachment }];
       });
       // 수직선과 수평선은 폭이나 높이가 0이므로 음수만 버린다.
       sheets[i].shapes = (drawing?.shapes ?? []).flatMap(({ anchor, shape }) => {
@@ -456,6 +480,7 @@ export class IqcProto4Service {
       images: [],
       charts: [],
       shapes: [],
+      oles: [],
     };
   }
 

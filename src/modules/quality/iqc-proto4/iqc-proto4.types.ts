@@ -135,6 +135,19 @@ export interface Proto4Paragraph {
   runs: Proto4Run[];
 }
 
+/** 시트에 삽입된 OLE 개체. 위치는 이미지와 같은 px, preview는 workbook.images의 인덱스(없으면 -1) */
+export interface Proto4Ole {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  progId: string;
+  icon: boolean;
+  preview: number;
+  /** 개체 포장기로 첨부한 파일. data는 base64 */
+  file: { name: string; mime: string; data: string } | null;
+}
+
 export interface Proto4Sheet {
   name: string;
   hidden: boolean;
@@ -147,6 +160,7 @@ export interface Proto4Sheet {
   images: Proto4Image[];
   charts: Proto4Chart[];
   shapes: Proto4Shape[];
+  oles: Proto4Ole[];
 }
 
 export interface Proto4Workbook {
