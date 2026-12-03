@@ -247,6 +247,44 @@ function parseCrop(picture: XmlNode | undefined): Proto4Crop | null {
   return { l, t, r, b };
 }
 
+export interface ParsedChartSheet {
+  name: string;
+  hidden: boolean;
+  /** 숨김 시트를 포함한 통합문서의 시트 순서(0부터) */
+  index: number;
+  /** 차트 크기(EMU) */
+  size: { cx: number; cy: number };
+  chart: ParsedChart['chart'];
+}
+
+/** 차트만 있는 시트(chartsheet)를 읽는다. ExcelJS는 이 시트를 아예 만들지 않는다. */
+export async function parseXlsxChartSheets(zip: JSZip, ctx: ChartContext): Promise<ParsedChartSheet[]> {
+  const rels = await readRels(zip, 'xl/workbook.xml');
+  const result: ParsedChartSheet[] = [];
+
+  for (const [index, sheet] of descendants(await readXml(zip, 'xl/workbook.xml'), 'sheet').entries()) {
+    const rel = rels.get(sheet.attrs.id);
+    if (!rel?.type.endsWith('/chartsheet')) continue;
+    const drawing = [...(await readRels(zip, rel.target)).values()].find((r) => r.type.endsWith('/drawing'));
+    if (!drawing) continue;
+    // 차트 시트의 도면은 셀 앵커 대신 절대 위치(absoluteAnchor)를 쓴다.
+    const anchor = child(await readXml(zip, drawing.target), 'wsDr/absoluteAnchor');
+    const id = descendants(anchor, 'chart')[0]?.attrs.id;
+    const target = id ? (await readRels(zip, drawing.target)).get(id)?.target : undefined;
+    const chartXml = target ? await readXml(zip, target) : undefined;
+    const ext = child(anchor, 'ext');
+    if (!chartXml || !ext) continue;
+    result.push({
+      name: sheet.attrs.name,
+      hidden: !!sheet.attrs.state && sheet.attrs.state !== 'visible',
+      index,
+      size: { cx: Number(ext.attrs.cx), cy: Number(ext.attrs.cy) },
+      chart: parseChart(chartXml, ctx),
+    });
+  }
+  return result;
+}
+
 /** ExcelJS는 차트와 도형을 버리므로 zip을 직접 열어 시트 이름별 목록을 만든다. */
 export async function parseXlsxDrawings(zip: JSZip, ctx: ChartContext): Promise<Map<string, ParsedDrawing>> {
   const result = new Map<string, ParsedDrawing>();

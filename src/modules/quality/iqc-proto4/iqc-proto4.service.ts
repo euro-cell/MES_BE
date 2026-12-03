@@ -3,7 +3,7 @@ import * as path from 'path';
 import * as ExcelJS from 'exceljs';
 import { formatCellNumber } from './xlsx-number-format.util';
 import JSZip from 'jszip';
-import { ChartContext, parseXlsxDrawings } from './xlsx-chart.util';
+import { ChartContext, ParsedChartSheet, parseXlsxChartSheets, parseXlsxDrawings } from './xlsx-chart.util';
 import { parseXlsxOles } from './xlsx-ole.util';
 import { emfToPng } from './xlsx-emf.util';
 import { conditionalStyles } from './xlsx-conditional.util';
@@ -329,6 +329,26 @@ function readRef(wb: ExcelJS.Workbook, formula: string): ReturnType<ChartContext
   return out;
 }
 
+/** 차트 시트는 차트 크기의 빈 셀 하나 위에 차트를 올린 시트로 만든다. */
+function toChartSheet({ name, hidden, size, chart }: ParsedChartSheet): Proto4Sheet {
+  const w = Math.round(size.cx / EMU_PER_PX);
+  const h = Math.round(size.cy / EMU_PER_PX);
+  return {
+    name,
+    hidden,
+    rowCount: 1,
+    colCount: 1,
+    colWidths: [w],
+    rowHeights: [h],
+    merges: [],
+    cells: [],
+    images: [],
+    charts: [{ ...chart, x: 0, y: 0, w, h }],
+    shapes: [],
+    oles: [],
+  };
+}
+
 @Injectable()
 export class IqcProto4Service {
   async uploadAndParse(file: Express.Multer.File): Promise<{ workbook: Proto4Workbook; fileName: string }> {
@@ -374,11 +394,12 @@ export class IqcProto4Service {
     });
 
     const oles = await parseXlsxOles(zip);
-    const drawings = await parseXlsxDrawings(zip, {
+    const chartContext: ChartContext = {
       themeColors: theme.colors,
       readRef: (formula) => readRef(wb, formula),
       formatNumber: formatCellNumber,
-    });
+    };
+    const drawings = await parseXlsxDrawings(zip, chartContext);
     const groupImageIndex = new Map<string, number>();
     wb.worksheets.forEach((ws, i) => {
       const place = sheetPositions(ws);
@@ -441,6 +462,10 @@ export class IqcProto4Service {
         return box.w >= 0 && box.h >= 0 ? [{ ...shape, ...box }] : [];
       });
     });
+    // 앞에서부터 끼워 넣어야 통합문서의 시트 순서가 유지된다.
+    for (const chartSheet of await parseXlsxChartSheets(zip, chartContext)) {
+      sheets.splice(chartSheet.index, 0, toChartSheet(chartSheet));
+    }
     return { workbook: { styles, images, sheets }, fileName };
   }
 
