@@ -263,6 +263,8 @@ function richTextRuns(value: ExcelJS.CellValue, theme: ThemeInfo): Proto4Run[] |
     if (font?.underline) out.u = true;
     if (font?.strike) out.st = true;
     if (font?.size) out.size = font.size;
+    if (font?.vertAlign === 'subscript') out.va = 'sub';
+    if (font?.vertAlign === 'superscript') out.va = 'super';
     const color = resolveColor(font?.color, theme);
     if (color) out.color = color;
     return out;

@@ -29,6 +29,8 @@ export interface Proto4Run {
   st?: boolean;
   color?: string;
   size?: number;
+  /** 아래 첨자, 위 첨자 */
+  va?: 'sub' | 'super';
 }
 
 /** n: 숫자/날짜, s: 문자, c: 불리언/오류(Excel 기본 가운데 정렬) */
