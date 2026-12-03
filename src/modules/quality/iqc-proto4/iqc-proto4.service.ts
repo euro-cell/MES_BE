@@ -5,6 +5,7 @@ import { formatCellNumber } from './xlsx-number-format.util';
 import JSZip from 'jszip';
 import { ChartContext, parseXlsxDrawings } from './xlsx-chart.util';
 import { parseXlsxOles } from './xlsx-ole.util';
+import { emfToPng } from './xlsx-emf.util';
 import { DrawingAnchor, openXlsxZip } from './xlsx-zip.util';
 import {
   Proto4Border,
@@ -69,6 +70,16 @@ const EMU_PER_PX = 9525;
 const DIGIT_PX_AT_11PT = 7.5;
 const CELL_INSET_PX = 6;
 const IMAGE_MIME: Record<string, string> = { png: 'image/png', jpeg: 'image/jpeg', jpg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp' };
+
+/** 브라우저가 그릴 수 있는 data URI. EMF는 PNG로 바꿀 수 있는 것만 돌려준다. */
+function imageDataUri(extension: string, buffer: Buffer): string | null {
+  if (extension.toLowerCase() === 'emf') {
+    const png = emfToPng(buffer);
+    return png ? `data:image/png;base64,${png.toString('base64')}` : null;
+  }
+  const mime = IMAGE_MIME[extension];
+  return mime ? `data:${mime};base64,${buffer.toString('base64')}` : null;
+}
 
 function fixLatin1FileName(originalName: string): string {
   const fixed = Buffer.from(originalName, 'latin1').toString('utf-8');
@@ -492,17 +503,11 @@ export class IqcProto4Service {
     const out: Proto4Image[] = [];
     for (const item of ws.getImages()) {
       const media = wb.getImage(Number(item.imageId));
-      const mime = media ? IMAGE_MIME[media.extension] : undefined;
-      let idx = -1;
-      if (media?.buffer && mime) {
-        const key = item.imageId;
-        const found = imageIndex.get(key);
-        if (found !== undefined) idx = found;
-        else {
-          images.push(`data:${mime};base64,${Buffer.from(media.buffer).toString('base64')}`);
-          idx = images.length - 1;
-          imageIndex.set(key, idx);
-        }
+      let idx = imageIndex.get(item.imageId);
+      if (idx === undefined) {
+        const uri = media?.buffer ? imageDataUri(media.extension, Buffer.from(media.buffer)) : null;
+        idx = uri ? images.push(uri) - 1 : -1;
+        imageIndex.set(item.imageId, idx);
       }
       if (idx < 0) continue;
 
