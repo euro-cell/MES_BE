@@ -8,6 +8,7 @@ import { parseXlsxOles } from './xlsx-ole.util';
 import { emfToPng } from './xlsx-emf.util';
 import { conditionalStyles } from './xlsx-conditional.util';
 import { RelativeRect } from './xlsx-group.util';
+import { extendSheet } from './xlsx-extent.util';
 import { DrawingAnchor, openXlsxZip } from './xlsx-zip.util';
 import {
   Proto4Border,
@@ -469,6 +470,12 @@ export class IqcProto4Service {
         const box = within(toBox(anchor), rect);
         return box.w >= 0 && box.h >= 0 ? [{ ...shape, ...box }] : [];
       });
+      extendSheet(
+        sheets[i],
+        styles,
+        (col) => columnPx(ws, col),
+        (row) => rowPx(ws, row),
+      );
     });
     // 앞에서부터 끼워 넣어야 통합문서의 시트 순서가 유지된다.
     for (const chartSheet of await parseXlsxChartSheets(zip, chartContext)) {
