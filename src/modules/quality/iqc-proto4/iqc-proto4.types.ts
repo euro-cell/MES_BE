@@ -43,6 +43,8 @@ export interface Proto4Cell {
   s: number;
   k: Proto4CellKind;
   runs?: Proto4Run[];
+  /** 셀에 달린 메모 */
+  note?: string;
   /** 조건부 서식의 데이터 막대. ratio는 셀 너비에 대한 길이(0~1) */
   bar?: { ratio: number; color: string; gradient: boolean };
 }
@@ -176,6 +178,9 @@ export interface Proto4Sheet {
   hidden: boolean;
   rowCount: number;
   colCount: number;
+  /** 틀 고정한 행과 열 수. 없으면 0 */
+  frozenRows: number;
+  frozenCols: number;
   colWidths: number[];
   rowHeights: number[];
   merges: Proto4Merge[];

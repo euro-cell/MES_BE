@@ -99,6 +99,19 @@ function unsupportedFormat(extension: string | undefined): string | undefined {
   return extension && /^(emf|wmf)$/i.test(extension) ? extension.toUpperCase() : undefined;
 }
 
+/** 메모의 글자. 없으면 undefined */
+function noteText(note: ExcelJS.Cell['note'] | undefined): string | undefined {
+  const text = typeof note === 'string' ? note : note?.texts?.map((t) => t.text).join('');
+  return text?.trim() || undefined;
+}
+
+/** 틀 고정한 행과 열 수 */
+function frozenPanes(ws: ExcelJS.Worksheet): { frozenRows: number; frozenCols: number } {
+  const view = ws.views?.[0];
+  if (view?.state !== 'frozen') return { frozenRows: 0, frozenCols: 0 };
+  return { frozenRows: view.ySplit ?? 0, frozenCols: view.xSplit ?? 0 };
+}
+
 function fixLatin1FileName(originalName: string): string {
   const fixed = Buffer.from(originalName, 'latin1').toString('utf-8');
   return fixed.includes('�') ? originalName : fixed;
@@ -344,6 +357,8 @@ function toChartSheet({ name, hidden, size, chart }: ParsedChartSheet): Proto4Sh
     hidden,
     rowCount: 1,
     colCount: 1,
+    frozenRows: 0,
+    frozenCols: 0,
     colWidths: [w],
     rowHeights: [h],
     merges: [],
@@ -518,7 +533,8 @@ export class IqcProto4Service {
         const borderBottom =
           (merge && edgeBorder(merge.r + merge.rowSpan - 1, merge.c, 'bottom')) || mapBorder(style.border?.bottom, theme);
         const hasVisualStyle = fill || borderTop || borderRight || borderBottom || borderLeft;
-        if (text === '' && !hasVisualStyle) return;
+        const note = noteText(cell.note);
+        if (text === '' && !hasVisualStyle && !note) return;
 
         const font = style.font;
         const s = internStyle({
@@ -541,6 +557,7 @@ export class IqcProto4Service {
         const out: Proto4Cell = { r: rowNumber - 1, c: colNumber - 1, v: text, s, k: valueKind(value) };
         const runs = richTextRuns(value, theme);
         if (runs) out.runs = runs;
+        if (note) out.note = note;
         const barColor = conditional.bar && resolveColor(conditional.bar.color, theme);
         if (conditional.bar && barColor) out.bar = { ratio: conditional.bar.ratio, color: barColor, gradient: conditional.bar.gradient };
         cells.push(out);
@@ -569,6 +586,7 @@ export class IqcProto4Service {
       hidden: ws.state !== 'visible',
       rowCount,
       colCount,
+      ...frozenPanes(ws),
       colWidths,
       rowHeights,
       merges: mergeRanges,
