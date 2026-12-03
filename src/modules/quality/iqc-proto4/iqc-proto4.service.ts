@@ -7,6 +7,7 @@ import { ChartContext, parseXlsxDrawings } from './xlsx-chart.util';
 import { parseXlsxOles } from './xlsx-ole.util';
 import { emfToPng } from './xlsx-emf.util';
 import { conditionalStyles } from './xlsx-conditional.util';
+import { RelativeRect } from './xlsx-group.util';
 import { DrawingAnchor, openXlsxZip } from './xlsx-zip.util';
 import {
   Proto4Border,
@@ -80,6 +81,16 @@ function imageDataUri(extension: string, buffer: Buffer): string | null {
   }
   const mime = IMAGE_MIME[extension];
   return mime ? `data:${mime};base64,${buffer.toString('base64')}` : null;
+}
+
+/** px 상자 안의 상대 위치를 px 상자로 바꾼다. */
+function within(box: { x: number; y: number; w: number; h: number }, rect: RelativeRect) {
+  return {
+    x: Math.round(box.x + box.w * rect.x),
+    y: Math.round(box.y + box.h * rect.y),
+    w: Math.round(box.w * rect.w),
+    h: Math.round(box.h * rect.h),
+  };
 }
 
 function fixLatin1FileName(originalName: string): string {
@@ -368,6 +379,7 @@ export class IqcProto4Service {
       readRef: (formula) => readRef(wb, formula),
       formatNumber: formatCellNumber,
     });
+    const groupImageIndex = new Map<string, number>();
     wb.worksheets.forEach((ws, i) => {
       const place = sheetPositions(ws);
       const toBox = ({ from, to, ext }: DrawingAnchor) => {
@@ -378,11 +390,27 @@ export class IqcProto4Service {
         return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
       };
       const drawing = drawings.get(ws.name);
+      // 그룹 그림은 ExcelJS가 만든 잘못된 것을 빼고 직접 읽은 것을 넣는다.
+      for (const anchor of drawing?.pictureGroups ?? []) {
+        const box = toBox(anchor);
+        const at = sheets[i].images.findIndex((im) => im.x === box.x && im.y === box.y && im.w === box.w && im.h === box.h);
+        if (at >= 0) sheets[i].images.splice(at, 1);
+      }
       // ExcelJS는 자르기 설정을 버리므로, 위치와 크기가 같은 그림에 차례로 붙인다.
       for (const { anchor, crop } of drawing?.crops ?? []) {
         const box = toBox(anchor);
         const image = sheets[i].images.find((im) => !im.crop && im.x === box.x && im.y === box.y && im.w === box.w && im.h === box.h);
         if (image) image.crop = crop;
+      }
+      for (const { anchor, rect, path: mediaPath, data, crop } of drawing?.pictures ?? []) {
+        let idx = groupImageIndex.get(mediaPath);
+        if (idx === undefined) {
+          const uri = imageDataUri(path.posix.extname(mediaPath).slice(1), data);
+          idx = uri ? images.push(uri) - 1 : -1;
+          groupImageIndex.set(mediaPath, idx);
+        }
+        const box = within(toBox(anchor), rect);
+        if (idx >= 0 && box.w > 0 && box.h > 0) sheets[i].images.push({ img: idx, ...box, ...(crop && { crop }) });
       }
       sheets[i].charts = (drawing?.charts ?? []).flatMap(({ anchor, chart }) => {
         const box = toBox(anchor);
@@ -408,8 +436,8 @@ export class IqcProto4Service {
         return [{ ...box, progId, icon, preview: previewIndex, file: attachment, linkName: linkName ?? null }];
       });
       // 수직선과 수평선은 폭이나 높이가 0이므로 음수만 버린다.
-      sheets[i].shapes = (drawing?.shapes ?? []).flatMap(({ anchor, shape }) => {
-        const box = toBox(anchor);
+      sheets[i].shapes = (drawing?.shapes ?? []).flatMap(({ anchor, rect, shape }) => {
+        const box = within(toBox(anchor), rect);
         return box.w >= 0 && box.h >= 0 ? [{ ...shape, ...box }] : [];
       });
     });

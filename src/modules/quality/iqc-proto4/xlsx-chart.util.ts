@@ -3,6 +3,7 @@ import { child, childrenOf, descendants, val, XmlNode } from './xlsx-xml.util';
 import { fillColor } from './xlsx-color.util';
 import { DrawingAnchor, parseAnchor, readRels, readSheetPaths, readXml } from './xlsx-zip.util';
 import { parseShape } from './xlsx-shape.util';
+import { flattenGroup, FULL_RECT, RelativeRect } from './xlsx-group.util';
 import { Proto4Axis, Proto4Chart, Proto4Crop, Proto4Series, Proto4SeriesType, Proto4Shape } from './iqc-proto4.types';
 
 export interface ParsedChart {
@@ -12,6 +13,7 @@ export interface ParsedChart {
 
 export interface ParsedShape {
   anchor: DrawingAnchor;
+  rect: RelativeRect;
   shape: Omit<Proto4Shape, 'x' | 'y' | 'w' | 'h'>;
 }
 
@@ -20,7 +22,19 @@ export interface ParsedCrop {
   crop: Proto4Crop;
 }
 
+/** 그룹 도형 안의 그림. ExcelJS가 제대로 읽지 못해 직접 읽는다. */
+export interface ParsedPicture {
+  anchor: DrawingAnchor;
+  rect: RelativeRect;
+  path: string;
+  data: Buffer;
+  crop: Proto4Crop | null;
+}
+
 export interface ParsedDrawing {
+  /** 그림이 든 그룹의 앵커. ExcelJS는 그룹의 첫 그림을 그룹 전체 크기로 읽으므로 그 결과를 버려야 한다. */
+  pictureGroups: DrawingAnchor[];
+  pictures: ParsedPicture[];
   crops: ParsedCrop[];
   charts: ParsedChart[];
   shapes: ParsedShape[];
@@ -225,8 +239,8 @@ function parseChart(xml: XmlNode, ctx: ChartContext): ParsedChart['chart'] {
 }
 
 /** 그림의 자르기 설정(srcRect, 1/100000 단위). 자르지 않았으면 null */
-function parseCrop(node: XmlNode): Proto4Crop | null {
-  const rect = child(node, 'pic/blipFill/srcRect');
+function parseCrop(picture: XmlNode | undefined): Proto4Crop | null {
+  const rect = child(picture, 'blipFill/srcRect');
   if (!rect) return null;
   const [l, t, r, b] = ['l', 't', 'r', 'b'].map((side) => Number(rect.attrs[side] ?? 0) / 100000);
   if (!(l || t || r || b) || l + r >= 1 || t + b >= 1) return null;
@@ -238,6 +252,8 @@ export async function parseXlsxDrawings(zip: JSZip, ctx: ChartContext): Promise<
   const result = new Map<string, ParsedDrawing>();
 
   for (const [sheetName, sheetPath] of await readSheetPaths(zip)) {
+    const pictureGroups: DrawingAnchor[] = [];
+    const pictures: ParsedPicture[] = [];
     const crops: ParsedCrop[] = [];
     const charts: ParsedChart[] = [];
     const shapes: ParsedShape[] = [];
@@ -248,10 +264,19 @@ export async function parseXlsxDrawings(zip: JSZip, ctx: ChartContext): Promise<
       for (const node of child(drawingXml, 'wsDr')?.children ?? []) {
         const anchor = parseAnchor(node);
         if (!anchor) continue;
-        const crop = parseCrop(node);
+        const crop = parseCrop(child(node, 'pic'));
         if (crop) crops.push({ anchor, crop });
-        const shape = parseShape(node, ctx.themeColors);
-        if (shape) shapes.push({ anchor, shape });
+        const group = child(node, 'grpSp');
+        const items = group ? flattenGroup(group) : node.children.map((c) => ({ node: c, rect: FULL_RECT }));
+        if (group && items.some((item) => item.node.name === 'pic')) pictureGroups.push(anchor);
+        for (const { node: item, rect } of items) {
+          const shape = parseShape(item, ctx.themeColors);
+          if (shape) shapes.push({ anchor, rect, shape });
+          if (!group || item.name !== 'pic') continue;
+          const path = drawingRels.get(child(item, 'blipFill/blip')?.attrs.embed ?? '')?.target;
+          const data = path ? await zip.file(path)?.async('nodebuffer') : undefined;
+          if (path && data) pictures.push({ anchor, rect, path, data, crop: parseCrop(item) });
+        }
         for (const ref of descendants(node, 'chart')) {
           const target = drawingRels.get(ref.attrs.id)?.target;
           const chartXml = target ? await readXml(zip, target) : undefined;
@@ -259,7 +284,7 @@ export async function parseXlsxDrawings(zip: JSZip, ctx: ChartContext): Promise<
         }
       }
     }
-    result.set(sheetName, { crops, charts, shapes });
+    result.set(sheetName, { pictureGroups, pictures, crops, charts, shapes });
   }
   return result;
 }

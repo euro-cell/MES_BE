@@ -44,10 +44,9 @@ function parseParagraphs(txBody: XmlNode | undefined, defaultColor: string, them
   return paragraphs.some((p) => p.runs.length) ? paragraphs : [];
 }
 
-/** 앵커 안의 도형(sp)이나 연결선(cxnSp)을 읽는다. 그룹 도형은 지원하지 않는다. */
-export function parseShape(anchor: XmlNode, themeColors: string[]): Omit<Proto4Shape, 'x' | 'y' | 'w' | 'h'> | null {
-  const node = anchor.children.find((c) => c.name === 'sp' || c.name === 'cxnSp');
-  if (!node) return null;
+/** 도형(sp)이나 연결선(cxnSp) 노드를 읽는다. */
+export function parseShape(node: XmlNode, themeColors: string[]): Omit<Proto4Shape, 'x' | 'y' | 'w' | 'h'> | null {
+  if (node.name !== 'sp' && node.name !== 'cxnSp') return null;
   const spPr = child(node, 'spPr');
   const style = child(node, 'style');
   const txBody = child(node, 'txBody');
