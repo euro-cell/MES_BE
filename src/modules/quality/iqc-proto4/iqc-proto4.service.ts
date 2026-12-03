@@ -6,6 +6,7 @@ import JSZip from 'jszip';
 import { ChartContext, parseXlsxDrawings } from './xlsx-chart.util';
 import { parseXlsxOles } from './xlsx-ole.util';
 import { emfToPng } from './xlsx-emf.util';
+import { conditionalStyles } from './xlsx-conditional.util';
 import { DrawingAnchor, openXlsxZip } from './xlsx-zip.util';
 import {
   Proto4Border,
@@ -425,6 +426,8 @@ export class IqcProto4Service {
     const edgeBorder = (r: number, c: number, side: 'top' | 'right' | 'bottom' | 'left') =>
       mapBorder(ws.getCell(r + 1, c + 1).style.border?.[side], theme);
 
+    const conditionalStyle = conditionalStyles(ws);
+
     ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
       row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
         if (cell.master !== cell) return;
@@ -436,7 +439,9 @@ export class IqcProto4Service {
         const value = cellValue(cell);
         const text = valueToText(value, cell.numFmt, Math.floor((widthPx - CELL_INSET_PX) / digitPx));
         const style = cell.style ?? {};
-        const fill = style.fill?.type === 'pattern' && style.fill.pattern === 'solid' ? resolveColor(style.fill.fgColor, theme) : null;
+        const conditional = conditionalStyle(rowNumber, colNumber, text);
+        const baseFill = style.fill?.type === 'pattern' && style.fill.pattern === 'solid' ? resolveColor(style.fill.fgColor, theme) : null;
+        const fill = resolveColor(conditional.fill, theme) ?? baseFill;
         const borderTop = mapBorder(style.border?.top, theme);
         const borderLeft = mapBorder(style.border?.left, theme);
         const borderRight = (merge && edgeBorder(merge.r, merge.c + merge.colSpan - 1, 'right')) || mapBorder(style.border?.right, theme);
@@ -449,11 +454,11 @@ export class IqcProto4Service {
         const s = internStyle({
           fontFamily: buildFontFamily(font, theme),
           fontSize: font?.size ?? 11,
-          bold: !!font?.bold,
+          bold: conditional.bold ?? !!font?.bold,
           italic: !!font?.italic,
           underline: !!font?.underline,
           strike: !!font?.strike,
-          color: resolveColor(font?.color, theme) ?? '#000000',
+          color: resolveColor(conditional.fontColor, theme) ?? resolveColor(font?.color, theme) ?? '#000000',
           fill,
           borderTop,
           borderRight,
