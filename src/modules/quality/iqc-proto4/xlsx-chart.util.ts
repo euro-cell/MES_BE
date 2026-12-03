@@ -3,7 +3,7 @@ import { child, childrenOf, descendants, val, XmlNode } from './xlsx-xml.util';
 import { fillColor } from './xlsx-color.util';
 import { DrawingAnchor, parseAnchor, readRels, readSheetPaths, readXml } from './xlsx-zip.util';
 import { parseShape } from './xlsx-shape.util';
-import { Proto4Axis, Proto4Chart, Proto4Series, Proto4SeriesType, Proto4Shape } from './iqc-proto4.types';
+import { Proto4Axis, Proto4Chart, Proto4Crop, Proto4Series, Proto4SeriesType, Proto4Shape } from './iqc-proto4.types';
 
 export interface ParsedChart {
   anchor: DrawingAnchor;
@@ -15,7 +15,13 @@ export interface ParsedShape {
   shape: Omit<Proto4Shape, 'x' | 'y' | 'w' | 'h'>;
 }
 
+export interface ParsedCrop {
+  anchor: DrawingAnchor;
+  crop: Proto4Crop;
+}
+
 export interface ParsedDrawing {
+  crops: ParsedCrop[];
   charts: ParsedChart[];
   shapes: ParsedShape[];
 }
@@ -218,11 +224,21 @@ function parseChart(xml: XmlNode, ctx: ChartContext): ParsedChart['chart'] {
   };
 }
 
+/** 그림의 자르기 설정(srcRect, 1/100000 단위). 자르지 않았으면 null */
+function parseCrop(node: XmlNode): Proto4Crop | null {
+  const rect = child(node, 'pic/blipFill/srcRect');
+  if (!rect) return null;
+  const [l, t, r, b] = ['l', 't', 'r', 'b'].map((side) => Number(rect.attrs[side] ?? 0) / 100000);
+  if (!(l || t || r || b) || l + r >= 1 || t + b >= 1) return null;
+  return { l, t, r, b };
+}
+
 /** ExcelJS는 차트와 도형을 버리므로 zip을 직접 열어 시트 이름별 목록을 만든다. */
 export async function parseXlsxDrawings(zip: JSZip, ctx: ChartContext): Promise<Map<string, ParsedDrawing>> {
   const result = new Map<string, ParsedDrawing>();
 
   for (const [sheetName, sheetPath] of await readSheetPaths(zip)) {
+    const crops: ParsedCrop[] = [];
     const charts: ParsedChart[] = [];
     const shapes: ParsedShape[] = [];
     for (const drawing of (await readRels(zip, sheetPath)).values()) {
@@ -232,6 +248,8 @@ export async function parseXlsxDrawings(zip: JSZip, ctx: ChartContext): Promise<
       for (const node of child(drawingXml, 'wsDr')?.children ?? []) {
         const anchor = parseAnchor(node);
         if (!anchor) continue;
+        const crop = parseCrop(node);
+        if (crop) crops.push({ anchor, crop });
         const shape = parseShape(node, ctx.themeColors);
         if (shape) shapes.push({ anchor, shape });
         for (const ref of descendants(node, 'chart')) {
@@ -241,7 +259,7 @@ export async function parseXlsxDrawings(zip: JSZip, ctx: ChartContext): Promise<
         }
       }
     }
-    result.set(sheetName, { charts, shapes });
+    result.set(sheetName, { crops, charts, shapes });
   }
   return result;
 }

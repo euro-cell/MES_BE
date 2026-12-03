@@ -375,6 +375,12 @@ export class IqcProto4Service {
         return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
       };
       const drawing = drawings.get(ws.name);
+      // ExcelJS는 자르기 설정을 버리므로, 위치와 크기가 같은 그림에 차례로 붙인다.
+      for (const { anchor, crop } of drawing?.crops ?? []) {
+        const box = toBox(anchor);
+        const image = sheets[i].images.find((im) => !im.crop && im.x === box.x && im.y === box.y && im.w === box.w && im.h === box.h);
+        if (image) image.crop = crop;
+      }
       sheets[i].charts = (drawing?.charts ?? []).flatMap(({ anchor, chart }) => {
         const box = toBox(anchor);
         return box.w > 0 && box.h > 0 ? [{ ...chart, ...box }] : [];

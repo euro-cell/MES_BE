@@ -50,6 +50,14 @@ export interface Proto4Merge {
   colSpan: number;
 }
 
+/** 그림에서 잘라낸 비율(0~1). 음수는 바깥으로 넓힌 여백 */
+export interface Proto4Crop {
+  l: number;
+  t: number;
+  r: number;
+  b: number;
+}
+
 /** 시트 좌상단 기준 px 좌표. img는 workbook.images의 인덱스 */
 export interface Proto4Image {
   img: number;
@@ -57,6 +65,8 @@ export interface Proto4Image {
   y: number;
   w: number;
   h: number;
+  /** 자르지 않은 그림에는 없다. */
+  crop?: Proto4Crop;
 }
 
 export type Proto4SeriesType = 'bar' | 'line' | 'area' | 'scatter' | 'pie' | 'doughnut';
