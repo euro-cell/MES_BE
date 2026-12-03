@@ -9,20 +9,43 @@ export interface DrawingAnchor {
   ext?: { cx: number; cy: number };
 }
 
+const DRAWING_NS = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
+
+/** 기본 네임스페이스로 쓴 도면 XML에 xdr: 접두사를 붙인다. 이미 접두사가 있으면 null */
+function addDrawingPrefix(xml: string): string | null {
+  if (!/<wsDr[\s/>]/.test(xml)) return null;
+  // 이름에 콜론이 없는 태그만 바꾼다. a:graphic 같은 다른 네임스페이스의 태그는 그대로 둔다.
+  const prefixed = xml.replace(/<(\/?)([A-Za-z][\w.-]*)(?=[\s/>])/g, '<$1xdr:$2');
+  return prefixed.includes('xmlns:xdr=') ? prefixed : prefixed.replace('<xdr:wsDr', `<xdr:wsDr xmlns:xdr="${DRAWING_NS}"`);
+}
+
 /**
- * xlsx를 zip으로 연다. 일부 도구가 만든 파일은 zip 안의 경로 구분자가 역슬래시(xl\media\image1.png)라
- * ExcelJS와 JSZip이 부품을 찾지 못한다. 이 경우 슬래시로 바꿔 다시 묶는다.
+ * xlsx를 zip으로 연다. ExcelJS가 읽지 못하는 형태는 고쳐서 다시 묶는다.
+ * - zip 안의 경로 구분자가 역슬래시(xl\media\image1.png): 부품을 찾지 못한다.
+ * - 도면 XML에 xdr: 접두사가 없음: 도면을 읽지 못해 통합문서 전체가 실패한다.
  */
 export async function openXlsxZip(buffer: Buffer): Promise<{ zip: JSZip; buffer: Buffer }> {
-  const zip = await JSZip.loadAsync(buffer);
-  if (!Object.keys(zip.files).some((name) => name.includes('\\'))) return { zip, buffer };
+  let zip = await JSZip.loadAsync(buffer);
+  let changed = false;
 
-  const fixed = new JSZip();
-  for (const [name, entry] of Object.entries(zip.files)) {
-    if (!entry.dir) fixed.file(name.replace(/\\/g, '/'), await entry.async('nodebuffer'));
+  if (Object.keys(zip.files).some((name) => name.includes('\\'))) {
+    const renamed = new JSZip();
+    for (const [name, entry] of Object.entries(zip.files)) {
+      if (!entry.dir) renamed.file(name.replace(/\\/g, '/'), await entry.async('nodebuffer'));
+    }
+    zip = renamed;
+    changed = true;
   }
-  const fixedBuffer = await fixed.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
-  return { zip: fixed, buffer: fixedBuffer };
+
+  for (const name of Object.keys(zip.files).filter((n) => /^xl\/drawings\/[^/]+\.xml$/.test(n))) {
+    const fixed = addDrawingPrefix(await zip.files[name].async('string'));
+    if (fixed === null) continue;
+    zip.file(name, fixed);
+    changed = true;
+  }
+
+  if (!changed) return { zip, buffer };
+  return { zip, buffer: await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }) };
 }
 
 export async function readXml(zip: JSZip, file: string): Promise<XmlNode | undefined> {
