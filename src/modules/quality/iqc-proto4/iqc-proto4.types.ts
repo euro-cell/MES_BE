@@ -71,6 +71,8 @@ export interface Proto4Image {
   h: number;
   /** 자르지 않은 그림에는 없다. */
   crop?: Proto4Crop;
+  /** 브라우저가 그릴 수 없는 그림의 형식(EMF 등). 이때 img는 -1이다. */
+  unsupported?: string;
 }
 
 export type Proto4SeriesType = 'bar' | 'line' | 'area' | 'scatter' | 'pie' | 'doughnut';

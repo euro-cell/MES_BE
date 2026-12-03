@@ -93,6 +93,11 @@ function within(box: { x: number; y: number; w: number; h: number }, rect: Relat
   };
 }
 
+/** 그릴 수 없어도 자리를 알려야 하는 그림 형식이면 그 이름 */
+function unsupportedFormat(extension: string | undefined): string | undefined {
+  return extension && /^(emf|wmf)$/i.test(extension) ? extension.toUpperCase() : undefined;
+}
+
 function fixLatin1FileName(originalName: string): string {
   const fixed = Buffer.from(originalName, 'latin1').toString('utf-8');
   return fixed.includes('�') ? originalName : fixed;
@@ -431,7 +436,10 @@ export class IqcProto4Service {
           groupImageIndex.set(mediaPath, idx);
         }
         const box = within(toBox(anchor), rect);
-        if (idx >= 0 && box.w > 0 && box.h > 0) sheets[i].images.push({ img: idx, ...box, ...(crop && { crop }) });
+        const unsupported = idx < 0 ? unsupportedFormat(path.posix.extname(mediaPath).slice(1)) : undefined;
+        if ((idx >= 0 || unsupported) && box.w > 0 && box.h > 0) {
+          sheets[i].images.push({ img: idx, ...box, ...(crop && { crop }), ...(unsupported && { unsupported }) });
+        }
       }
       sheets[i].charts = (drawing?.charts ?? []).flatMap(({ anchor, chart }) => {
         const box = toBox(anchor);
@@ -577,7 +585,9 @@ export class IqcProto4Service {
         idx = uri ? images.push(uri) - 1 : -1;
         imageIndex.set(item.imageId, idx);
       }
-      if (idx < 0) continue;
+      // 벡터 EMF처럼 그릴 수 없는 그림은 빈칸으로 두지 않고 자리를 알려 준다.
+      const unsupported = idx < 0 ? unsupportedFormat(media?.extension) : undefined;
+      if (idx < 0 && !unsupported) continue;
 
       const range = item.range as unknown as {
         tl: { nativeCol: number; nativeRow: number; nativeColOff: number; nativeRowOff: number };
@@ -596,7 +606,7 @@ export class IqcProto4Service {
         h = range.ext.height;
       } else continue;
       if (w <= 0 || h <= 0) continue;
-      out.push({ img: idx, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
+      out.push({ img: idx, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), ...(unsupported && { unsupported }) });
     }
     return out;
   }
