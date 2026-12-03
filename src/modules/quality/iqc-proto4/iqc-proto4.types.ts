@@ -43,6 +43,8 @@ export interface Proto4Cell {
   s: number;
   k: Proto4CellKind;
   runs?: Proto4Run[];
+  /** 조건부 서식의 데이터 막대. ratio는 셀 너비에 대한 길이(0~1) */
+  bar?: { ratio: number; color: string; gradient: boolean };
 }
 
 export interface Proto4Merge {

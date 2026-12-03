@@ -494,7 +494,7 @@ export class IqcProto4Service {
         const value = cellValue(cell);
         const text = valueToText(value, cell.numFmt, Math.floor((widthPx - CELL_INSET_PX) / digitPx));
         const style = cell.style ?? {};
-        const conditional = conditionalStyle(rowNumber, colNumber, text);
+        const conditional = conditionalStyle(rowNumber, colNumber, value, text);
         const baseFill = style.fill?.type === 'pattern' && style.fill.pattern === 'solid' ? resolveColor(style.fill.fgColor, theme) : null;
         const fill = resolveColor(conditional.fill, theme) ?? baseFill;
         const borderTop = mapBorder(style.border?.top, theme);
@@ -510,7 +510,7 @@ export class IqcProto4Service {
           fontFamily: buildFontFamily(font, theme),
           fontSize: font?.size ?? 11,
           bold: conditional.bold ?? !!font?.bold,
-          italic: !!font?.italic,
+          italic: conditional.italic ?? !!font?.italic,
           underline: !!font?.underline,
           strike: !!font?.strike,
           color: resolveColor(conditional.fontColor, theme) ?? resolveColor(font?.color, theme) ?? '#000000',
@@ -526,6 +526,8 @@ export class IqcProto4Service {
         const out: Proto4Cell = { r: rowNumber - 1, c: colNumber - 1, v: text, s, k: valueKind(value) };
         const runs = richTextRuns(value, theme);
         if (runs) out.runs = runs;
+        const barColor = conditional.bar && resolveColor(conditional.bar.color, theme);
+        if (conditional.bar && barColor) out.bar = { ratio: conditional.bar.ratio, color: barColor, gradient: conditional.bar.gradient };
         cells.push(out);
       });
     });
