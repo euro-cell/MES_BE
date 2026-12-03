@@ -386,7 +386,7 @@ export class IqcProto4Service {
         const box = toBox(anchor);
         return box.w > 0 && box.h > 0 ? [{ ...chart, ...box }] : [];
       });
-      sheets[i].oles = (oles.get(ws.name) ?? []).flatMap(({ anchor, progId, icon, preview, file }) => {
+      sheets[i].oles = (oles.get(ws.name) ?? []).flatMap(({ anchor, progId, icon, preview, file, linkName }) => {
         const box = toBox(anchor);
         if (box.w <= 0 || box.h <= 0) return [];
         // EMF 같은 형식은 브라우저가 그리지 못하므로 미리보기 없이 내려보낸다.
@@ -403,7 +403,7 @@ export class IqcProto4Service {
               data: file.data.toString('base64'),
             }
           : null;
-        return [{ ...box, progId, icon, preview: previewIndex, file: attachment }];
+        return [{ ...box, progId, icon, preview: previewIndex, file: attachment, linkName: linkName ?? null }];
       });
       // 수직선과 수평선은 폭이나 높이가 0이므로 음수만 버린다.
       sheets[i].shapes = (drawing?.shapes ?? []).flatMap(({ anchor, shape }) => {

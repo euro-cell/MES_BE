@@ -161,6 +161,8 @@ export interface Proto4Ole {
   preview: number;
   /** 개체 포장기로 첨부한 파일. data는 base64 */
   file: { name: string; mime: string; data: string } | null;
+  /** 파일을 담지 않고 연결만 한 개체의 파일 이름. 원본 경로는 내려보내지 않는다. */
+  linkName: string | null;
 }
 
 export interface Proto4Sheet {

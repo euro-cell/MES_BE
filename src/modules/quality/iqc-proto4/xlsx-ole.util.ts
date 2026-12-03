@@ -12,6 +12,8 @@ export interface ParsedOle {
   preview?: { ext: string; data: Buffer };
   /** "개체 포장기"로 첨부한 파일. 그 밖의 OLE 개체(삽입된 Excel 등)는 없다. */
   file?: { name: string; data: Buffer };
+  /** "파일에 연결"로 삽입한 개체가 가리키는 파일 이름 */
+  linkName?: string;
 }
 
 // 첨부 파일 이름은 한국어 Windows의 ANSI 코드 페이지(CP949)로 저장되어 있다.
@@ -52,6 +54,24 @@ function readEmbeddedFile(bin: Buffer): ParsedOle['file'] {
   }
 }
 
+/** 연결 개체의 link 속성([7]!'...')이 가리키는 외부 파일 이름. 번호는 externalReferences의 순서(1부터)다. */
+async function readLinkName(zip: JSZip, link: string): Promise<string | undefined> {
+  const index = Number(link.match(/^\[(\d+)\]/)?.[1]);
+  if (!index) return undefined;
+  const reference = descendants(await readXml(zip, 'xl/workbook.xml'), 'externalReference')[index - 1];
+  const linkPath = reference && (await readRels(zip, 'xl/workbook.xml')).get(reference.attrs.id)?.target;
+  if (!linkPath) return undefined;
+  const target = [...(await readRels(zip, linkPath)).values()].find((r) => r.type.endsWith('/oleObject'))?.target;
+  // 원본 경로에는 작성자의 폴더 구조가 들어 있으므로 파일 이름만 남긴다.
+  const name = target?.split(/[\\/]/).pop();
+  if (!name) return undefined;
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
 /** 시트 XML의 oleObjects를 읽는다. 위치(anchor)가 있는 개체만 대상이다. */
 export async function parseXlsxOles(zip: JSZip): Promise<Map<string, ParsedOle[]>> {
   const result = new Map<string, ParsedOle[]>();
@@ -74,6 +94,7 @@ export async function parseXlsxOles(zip: JSZip): Promise<Map<string, ParsedOle[]
         icon: ole.attrs.dvAspect === 'DVASPECT_ICON',
         preview: preview && previewPath ? { ext: path.posix.extname(previewPath).slice(1).toLowerCase(), data: preview } : undefined,
         file: bin ? readEmbeddedFile(bin) : undefined,
+        linkName: ole.attrs.link ? await readLinkName(zip, ole.attrs.link) : undefined,
       });
     }
     result.set(name, oles);
