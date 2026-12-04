@@ -6,6 +6,7 @@ import JSZip from 'jszip';
 import { ChartContext, ParsedChartSheet, parseXlsxChartSheets, parseXlsxDrawings } from './xlsx-chart.util';
 import { parseXlsxOles } from './xlsx-ole.util';
 import { emfToPng } from './xlsx-emf.util';
+import { emfToSvg } from './xlsx-emf-svg.util';
 import { conditionalStyles } from './xlsx-conditional.util';
 import { RelativeRect } from './xlsx-group.util';
 import { extendSheet } from './xlsx-extent.util';
@@ -78,7 +79,9 @@ const IMAGE_MIME: Record<string, string> = { png: 'image/png', jpeg: 'image/jpeg
 function imageDataUri(extension: string, buffer: Buffer): string | null {
   if (extension.toLowerCase() === 'emf') {
     const png = emfToPng(buffer);
-    return png ? `data:image/png;base64,${png.toString('base64')}` : null;
+    if (png) return `data:image/png;base64,${png.toString('base64')}`;
+    const svg = emfToSvg(buffer);
+    return svg ? `data:image/svg+xml;base64,${svg.toString('base64')}` : null;
   }
   const mime = IMAGE_MIME[extension];
   return mime ? `data:${mime};base64,${buffer.toString('base64')}` : null;
