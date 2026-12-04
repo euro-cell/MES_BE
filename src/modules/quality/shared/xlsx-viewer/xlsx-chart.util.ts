@@ -4,22 +4,22 @@ import { fillColor } from './xlsx-color.util';
 import { DrawingAnchor, parseAnchor, readRels, readSheetPaths, readXml } from './xlsx-zip.util';
 import { parseShape } from './xlsx-shape.util';
 import { flattenGroup, FULL_RECT, RelativeRect } from './xlsx-group.util';
-import { Proto4Axis, Proto4Chart, Proto4Crop, Proto4Series, Proto4SeriesType, Proto4Shape } from './iqc-proto4.types';
+import { XlsxAxis, XlsxChart, XlsxCrop, XlsxSeries, XlsxSeriesType, XlsxShape } from './xlsx-viewer.types';
 
 export interface ParsedChart {
   anchor: DrawingAnchor;
-  chart: Omit<Proto4Chart, 'x' | 'y' | 'w' | 'h'>;
+  chart: Omit<XlsxChart, 'x' | 'y' | 'w' | 'h'>;
 }
 
 export interface ParsedShape {
   anchor: DrawingAnchor;
   rect: RelativeRect;
-  shape: Omit<Proto4Shape, 'x' | 'y' | 'w' | 'h'>;
+  shape: Omit<XlsxShape, 'x' | 'y' | 'w' | 'h'>;
 }
 
 export interface ParsedCrop {
   anchor: DrawingAnchor;
-  crop: Proto4Crop;
+  crop: XlsxCrop;
 }
 
 /** 그룹 도형 안의 그림. ExcelJS가 제대로 읽지 못해 직접 읽는다. */
@@ -28,7 +28,7 @@ export interface ParsedPicture {
   rect: RelativeRect;
   path: string;
   data: Buffer;
-  crop: Proto4Crop | null;
+  crop: XlsxCrop | null;
 }
 
 export interface ParsedDrawing {
@@ -48,7 +48,7 @@ export interface ChartContext {
   formatNumber: (value: number, numFmt: string) => string;
 }
 
-const GROUP_TYPES: Record<string, Proto4SeriesType> = {
+const GROUP_TYPES: Record<string, XlsxSeriesType> = {
   barChart: 'bar',
   bar3DChart: 'bar',
   lineChart: 'line',
@@ -107,7 +107,7 @@ function formatDecimals(numFmt: string | undefined): number | null {
   return section.match(/\.([0#]+)/)?.[1].length ?? 0;
 }
 
-function parseAxis(axis: XmlNode | undefined): Proto4Axis {
+function parseAxis(axis: XmlNode | undefined): XlsxAxis {
   const num = (p: string) => {
     const v = val(axis, p);
     return v === undefined ? null : Number(v);
@@ -129,7 +129,7 @@ function parseAxis(axis: XmlNode | undefined): Proto4Axis {
   };
 }
 
-function parseSeries(ser: XmlNode, type: Proto4SeriesType, group: XmlNode, ctx: ChartContext): Proto4Series {
+function parseSeries(ser: XmlNode, type: XlsxSeriesType, group: XmlNode, ctx: ChartContext): XlsxSeries {
   const spPr = child(ser, 'spPr');
   const order = Number(val(ser, 'idx') ?? 0);
   const accent = (i: number) => `#${ctx.themeColors[4 + (i % 6)] ?? '4472C4'}`;
@@ -148,7 +148,7 @@ function parseSeries(ser: XmlNode, type: Proto4SeriesType, group: XmlNode, ctx: 
   const symbol = val(ser, 'marker/symbol');
   const noLine = !!child(spPr, 'ln/noFill') || (isScatter && val(group, 'scatterStyle') === 'marker');
 
-  const out: Proto4Series = {
+  const out: XlsxSeries = {
     type,
     name: name || `계열${order + 1}`,
     color,
@@ -184,7 +184,7 @@ function parseChart(xml: XmlNode, ctx: ChartContext): ParsedChart['chart'] {
   const axes = (plotArea?.children ?? []).filter((c) => /^(cat|val|date|ser)Ax$/.test(c.name));
   const axisById = new Map(axes.map((a) => [val(a, 'axId'), a]));
 
-  const series: Proto4Series[] = [];
+  const series: XlsxSeries[] = [];
   let xAxis: XmlNode | undefined;
   let yAxis: XmlNode | undefined;
   let y2Axis: XmlNode | undefined;
@@ -239,7 +239,7 @@ function parseChart(xml: XmlNode, ctx: ChartContext): ParsedChart['chart'] {
 }
 
 /** 그림의 자르기 설정(srcRect, 1/100000 단위). 자르지 않았으면 null */
-function parseCrop(picture: XmlNode | undefined): Proto4Crop | null {
+function parseCrop(picture: XmlNode | undefined): XlsxCrop | null {
   const rect = child(picture, 'blipFill/srcRect');
   if (!rect) return null;
   const [l, t, r, b] = ['l', 't', 'r', 'b'].map((side) => Number(rect.attrs[side] ?? 0) / 100000);

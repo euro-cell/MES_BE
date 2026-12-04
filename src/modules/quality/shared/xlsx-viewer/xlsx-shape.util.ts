@@ -1,12 +1,12 @@
 import { child, childrenOf, val, XmlNode } from './xlsx-xml.util';
 import { fillColor } from './xlsx-color.util';
-import { Proto4Paragraph, Proto4Run, Proto4Shape } from './iqc-proto4.types';
+import { XlsxParagraph, XlsxRun, XlsxShape } from './xlsx-viewer.types';
 
 const EMU_PER_PX = 9525;
-const ALIGN: Record<string, Proto4Paragraph['align']> = { l: 'left', ctr: 'center', r: 'right' };
-const VERTICAL_ALIGN: Record<string, Proto4Shape['vAlign']> = { t: 'top', ctr: 'middle', b: 'bottom' };
+const ALIGN: Record<string, XlsxParagraph['align']> = { l: 'left', ctr: 'center', r: 'right' };
+const VERTICAL_ALIGN: Record<string, XlsxShape['vAlign']> = { t: 'top', ctr: 'middle', b: 'bottom' };
 
-function parseLine(spPr: XmlNode | undefined, style: XmlNode | undefined, themeColors: string[]): Proto4Shape['line'] {
+function parseLine(spPr: XmlNode | undefined, style: XmlNode | undefined, themeColors: string[]): XlsxShape['line'] {
   const ln = child(spPr, 'ln');
   if (child(ln, 'noFill')) return null;
   // 선 색을 직접 지정하지 않은 도형은 도형 스타일(lnRef)의 색을 쓴다.
@@ -22,14 +22,14 @@ function parseFill(spPr: XmlNode | undefined, style: XmlNode | undefined, themeC
   return fillColor(child(spPr, 'solidFill'), themeColors) ?? (Number(ref?.attrs.idx) > 0 ? fillColor(ref, themeColors) : null);
 }
 
-function parseParagraphs(txBody: XmlNode | undefined, defaultColor: string, themeColors: string[]): Proto4Paragraph[] {
+function parseParagraphs(txBody: XmlNode | undefined, defaultColor: string, themeColors: string[]): XlsxParagraph[] {
   const paragraphs = childrenOf(txBody, 'p').map((p) => {
-    const runs: Proto4Run[] = [];
+    const runs: XlsxRun[] = [];
     for (const node of p.children) {
       if (node.name === 'br') runs.push({ t: '\n' });
       if (node.name !== 'r' && node.name !== 'fld') continue;
       const rPr = child(node, 'rPr');
-      const run: Proto4Run = {
+      const run: XlsxRun = {
         t: child(node, 't')?.text ?? '',
         color: fillColor(child(rPr, 'solidFill'), themeColors) ?? defaultColor,
         size: Number(rPr?.attrs.sz ?? 1100) / 100,
@@ -45,7 +45,7 @@ function parseParagraphs(txBody: XmlNode | undefined, defaultColor: string, them
 }
 
 /** 도형(sp)이나 연결선(cxnSp) 노드를 읽는다. */
-export function parseShape(node: XmlNode, themeColors: string[]): Omit<Proto4Shape, 'x' | 'y' | 'w' | 'h'> | null {
+export function parseShape(node: XmlNode, themeColors: string[]): Omit<XlsxShape, 'x' | 'y' | 'w' | 'h'> | null {
   if (node.name !== 'sp' && node.name !== 'cxnSp') return null;
   const spPr = child(node, 'spPr');
   const style = child(node, 'style');

@@ -1,4 +1,4 @@
-import { Proto4CellStyle, Proto4Sheet } from './iqc-proto4.types';
+import { XlsxCellStyle, XlsxSheet } from './xlsx-viewer.types';
 
 // Excel은 데이터가 없는 열과 행도 계속 이어지지만, 화면의 표는 데이터 범위까지만 있다.
 // 그림이나 넘치는 글자가 잘리지 않도록 닿는 곳까지 빈 열과 행을 늘린다.
@@ -17,7 +17,7 @@ function estimateTextWidth(text: string, fontSizePt: number): number {
 }
 
 /** 줄바꿈 없는 왼쪽 정렬 글자와 그림, 차트, 도형, OLE 개체가 닿는 오른쪽 끝과 아래 끝(px) */
-function contentEdges(sheet: Proto4Sheet, styles: Proto4CellStyle[]) {
+function contentEdges(sheet: XlsxSheet, styles: XlsxCellStyle[]) {
   let right = 0;
   let bottom = 0;
   for (const box of [...sheet.images, ...sheet.charts, ...sheet.oles, ...sheet.shapes]) {
@@ -39,8 +39,8 @@ function contentEdges(sheet: Proto4Sheet, styles: Proto4CellStyle[]) {
 
 /** colPx, rowPx는 1부터 세는 열과 행의 크기(px) */
 export function extendSheet(
-  sheet: Proto4Sheet,
-  styles: Proto4CellStyle[],
+  sheet: XlsxSheet,
+  styles: XlsxCellStyle[],
   colPx: (col: number) => number,
   rowPx: (row: number) => number,
 ): void {

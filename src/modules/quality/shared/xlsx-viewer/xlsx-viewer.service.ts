@@ -12,16 +12,16 @@ import { RelativeRect } from './xlsx-group.util';
 import { extendSheet } from './xlsx-extent.util';
 import { DrawingAnchor, openXlsxZip } from './xlsx-zip.util';
 import {
-  Proto4Border,
-  Proto4Cell,
-  Proto4CellKind,
-  Proto4CellStyle,
-  Proto4Image,
-  Proto4Merge,
-  Proto4Run,
-  Proto4Sheet,
-  Proto4Workbook,
-} from './iqc-proto4.types';
+  XlsxBorder,
+  XlsxCell,
+  XlsxCellKind,
+  XlsxCellStyle,
+  XlsxImage,
+  XlsxMerge,
+  XlsxRun,
+  XlsxSheet,
+  XlsxWorkbook,
+} from './xlsx-viewer.types';
 
 interface ThemeFonts {
   latin: string;
@@ -113,11 +113,6 @@ function frozenPanes(ws: ExcelJS.Worksheet): { frozenRows: number; frozenCols: n
   const view = ws.views?.[0];
   if (view?.state !== 'frozen') return { frozenRows: 0, frozenCols: 0 };
   return { frozenRows: view.ySplit ?? 0, frozenCols: view.xSplit ?? 0 };
-}
-
-function fixLatin1FileName(originalName: string): string {
-  const fixed = Buffer.from(originalName, 'latin1').toString('utf-8');
-  return fixed.includes('�') ? originalName : fixed;
 }
 
 function parseThemeFonts(xml: string, tag: 'minorFont' | 'majorFont'): ThemeFonts {
@@ -227,7 +222,7 @@ function buildFontFamily(font: Partial<ExcelJS.Font> | undefined, theme: ThemeIn
   return `${unique.map((n) => `'${n.replace(/'/g, '')}'`).join(', ')}, sans-serif`;
 }
 
-function mapBorder(border: Partial<ExcelJS.Border> | undefined, theme: ThemeInfo): Proto4Border | null {
+function mapBorder(border: Partial<ExcelJS.Border> | undefined, theme: ThemeInfo): XlsxBorder | null {
   if (!border?.style) return null;
   return { style: border.style, color: resolveColor(border.color, theme) ?? '#000000' };
 }
@@ -238,7 +233,7 @@ function columnIndexFromLetters(letters: string): number {
   return n;
 }
 
-function parseMergeRange(range: string): Proto4Merge | null {
+function parseMergeRange(range: string): XlsxMerge | null {
   const m = range.match(/^([A-Za-z]+)(\d+):([A-Za-z]+)(\d+)$/);
   if (!m) return null;
   const c1 = columnIndexFromLetters(m[1]);
@@ -276,7 +271,7 @@ function valueToText(value: ExcelJS.CellValue, numFmt: string | undefined, maxCh
   return '';
 }
 
-function valueKind(value: ExcelJS.CellValue): Proto4CellKind {
+function valueKind(value: ExcelJS.CellValue): XlsxCellKind {
   if (typeof value === 'number' || value instanceof Date) return 'n';
   if (typeof value === 'boolean') return 'c';
   if (value && typeof value === 'object') {
@@ -286,11 +281,11 @@ function valueKind(value: ExcelJS.CellValue): Proto4CellKind {
   return 's';
 }
 
-function richTextRuns(value: ExcelJS.CellValue, theme: ThemeInfo): Proto4Run[] | undefined {
+function richTextRuns(value: ExcelJS.CellValue, theme: ThemeInfo): XlsxRun[] | undefined {
   if (!value || typeof value !== 'object' || value instanceof Date || !('richText' in value)) return undefined;
   return value.richText.map((run) => {
     const font = run.font;
-    const out: Proto4Run = { t: run.text };
+    const out: XlsxRun = { t: run.text };
     if (font?.bold) out.b = true;
     if (font?.italic) out.i = true;
     if (font?.underline) out.u = true;
@@ -352,7 +347,7 @@ function readRef(wb: ExcelJS.Workbook, formula: string): ReturnType<ChartContext
 }
 
 /** 차트 시트는 차트 크기의 빈 셀 하나 위에 차트를 올린 시트로 만든다. */
-function toChartSheet({ name, hidden, size, chart }: ParsedChartSheet): Proto4Sheet {
+function toChartSheet({ name, hidden, size, chart }: ParsedChartSheet): XlsxSheet {
   const w = Math.round(size.cx / EMU_PER_PX);
   const h = Math.round(size.cy / EMU_PER_PX);
   return {
@@ -374,20 +369,13 @@ function toChartSheet({ name, hidden, size, chart }: ParsedChartSheet): Proto4Sh
 }
 
 @Injectable()
-export class IqcProto4Service {
-  async uploadAndParse(file: Express.Multer.File): Promise<{ workbook: Proto4Workbook; fileName: string }> {
-    if (!file) {
-      throw new BadRequestException('업로드된 파일이 없습니다.');
-    }
-    const fileName = fixLatin1FileName(file.originalname);
-    if (path.extname(fileName).toLowerCase() !== '.xlsx') {
-      throw new BadRequestException('xlsx 파일만 업로드할 수 있습니다.');
-    }
-
+export class XlsxViewerService {
+  /** xlsx 파일 내용을 화면에 그릴 JSON으로 바꾼다. */
+  async parse(buffer: Buffer): Promise<XlsxWorkbook> {
     const wb = new ExcelJS.Workbook();
     let zip: JSZip;
     try {
-      const opened = await openXlsxZip(file.buffer);
+      const opened = await openXlsxZip(buffer);
       zip = opened.zip;
       await wb.xlsx.load(opened.buffer as unknown as ExcelJS.Buffer);
     } catch {
@@ -397,9 +385,9 @@ export class IqcProto4Service {
     const themes = (wb as unknown as { _themes?: Record<string, string> })._themes;
     const theme = parseTheme(themes?.theme1);
 
-    const styles: Proto4CellStyle[] = [];
+    const styles: XlsxCellStyle[] = [];
     const styleIndex = new Map<string, number>();
-    const internStyle = (style: Proto4CellStyle): number => {
+    const internStyle = (style: XlsxCellStyle): number => {
       const key = JSON.stringify(style);
       const found = styleIndex.get(key);
       if (found !== undefined) return found;
@@ -499,15 +487,15 @@ export class IqcProto4Service {
     for (const chartSheet of await parseXlsxChartSheets(zip, chartContext)) {
       sheets.splice(chartSheet.index, 0, toChartSheet(chartSheet));
     }
-    return { workbook: { styles, images, sheets }, fileName };
+    return { styles, images, sheets };
   }
 
-  private parseSheet(ws: ExcelJS.Worksheet, theme: ThemeInfo, internStyle: (s: Proto4CellStyle) => number): Proto4Sheet {
-    const cells: Proto4Cell[] = [];
+  private parseSheet(ws: ExcelJS.Worksheet, theme: ThemeInfo, internStyle: (s: XlsxCellStyle) => number): XlsxSheet {
+    const cells: XlsxCell[] = [];
 
     const mergeRanges = ((ws.model as unknown as { merges?: string[] }).merges ?? [])
       .map(parseMergeRange)
-      .filter((m): m is Proto4Merge => m !== null);
+      .filter((m): m is XlsxMerge => m !== null);
     const mergeByMaster = new Map(mergeRanges.map((m) => [`${m.r},${m.c}`, m]));
 
     // 병합 영역의 오른쪽/아래 테두리는 마스터가 아니라 가장자리 셀에 저장되어 있다.
@@ -557,7 +545,7 @@ export class IqcProto4Service {
           vAlign: style.alignment?.vertical ?? null,
           wrap: !!style.alignment?.wrapText,
         });
-        const out: Proto4Cell = { r: rowNumber - 1, c: colNumber - 1, v: text, s, k: valueKind(value) };
+        const out: XlsxCell = { r: rowNumber - 1, c: colNumber - 1, v: text, s, k: valueKind(value) };
         const runs = richTextRuns(value, theme);
         if (runs) out.runs = runs;
         if (note) out.note = note;
@@ -601,10 +589,10 @@ export class IqcProto4Service {
     };
   }
 
-  private parseImages(ws: ExcelJS.Worksheet, wb: ExcelJS.Workbook, images: string[], imageIndex: Map<string, number>): Proto4Image[] {
+  private parseImages(ws: ExcelJS.Worksheet, wb: ExcelJS.Workbook, images: string[], imageIndex: Map<string, number>): XlsxImage[] {
     const { colX, rowY } = sheetPositions(ws);
 
-    const out: Proto4Image[] = [];
+    const out: XlsxImage[] = [];
     for (const item of ws.getImages()) {
       const media = wb.getImage(Number(item.imageId));
       let idx = imageIndex.get(item.imageId);
