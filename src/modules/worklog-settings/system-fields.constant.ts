@@ -8,6 +8,7 @@ export const DEFAULT_WORKLOG_PROCESSES = [
   { code: 'press', name: 'Press', legacyName: '프레스', displayOrder: 4 },
   { code: 'slitting', name: 'Slitting', legacyName: '슬리팅', displayOrder: 5 },
   { code: 'winding', name: 'Winding', legacyName: '와인딩', displayOrder: 6 },
+  { code: 'assembly', name: 'Assembly', legacyName: undefined, displayOrder: 7 },
 ];
 
 export interface SystemFieldDefinition {
@@ -50,7 +51,7 @@ export const COMMON_SYSTEM_FIELDS: SystemFieldDefinition[] = [
 const PRODUCTION_LOT_FIELD = field('productionLot', '생산 LOT', '생산 정보', WorklogFieldType.TEXT, true);
 
 /** 한 장에 LOT를 여러 개 적는 공정은 단일 생산 LOT 대신 반복 블록의 LOT 필드를 사용한다. */
-const PROCESSES_WITHOUT_PRODUCTION_LOT = ['coating', 'press', 'slitting', 'winding'];
+const PROCESSES_WITHOUT_PRODUCTION_LOT = ['coating', 'press', 'slitting', 'winding', 'assembly'];
 
 /** 공정별 추가 시스템 필드. LOT 추적용 키는 해당 공정 작업 단계에서 추가한다. */
 const PROCESS_SYSTEM_FIELDS: Record<string, SystemFieldDefinition[]> = {};
