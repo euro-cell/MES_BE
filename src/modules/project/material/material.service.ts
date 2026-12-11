@@ -51,7 +51,7 @@ export class ProductMaterialService {
 
     if (!currentMaterials.length) throw new NotFoundException('해당 생산 자재 소요량을 찾을 수 없습니다.');
 
-    const allProjectMaterials = await this.projectMaterialRepository.find({ relations: ['project'] });
+    const allProjectMaterials = await this.projectMaterialRepository.find({ relations: { project: true } });
 
     const allMaterials = await this.materialRepository.find();
 

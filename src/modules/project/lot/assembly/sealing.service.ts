@@ -251,7 +251,7 @@ export class SealingLotService {
   async getSealingLots(projectId: number) {
     const lots = await this.lotSealingRepo.find({
       where: { project: { id: projectId } },
-      relations: ['worklogSealing', 'worklogFilling'],
+      relations: { worklogSealing: true, worklogFilling: true },
       order: { lot: 'ASC' },
     });
 

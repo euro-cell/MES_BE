@@ -72,7 +72,7 @@ export class PlanService {
 
     const plans = await this.planRepository.find({
       where: { project: { id: projectId } },
-      relations: ['project', 'template', 'template.items', 'items'],
+      relations: { project: true, template: { items: true }, items: true },
       order: { startDate: 'ASC' },
     });
     return plans.map((plan) => PlanTransformerUtil.transformPlanData(plan));

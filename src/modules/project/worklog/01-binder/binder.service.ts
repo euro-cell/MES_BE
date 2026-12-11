@@ -64,7 +64,7 @@ export class BinderService {
   async findWorklogById(worklogId: string) {
     const worklog = await this.worklogBinderRepository.findOne({
       where: { id: +worklogId },
-      relations: ['project'],
+      relations: { project: true },
     });
 
     if (!worklog) {

@@ -63,7 +63,7 @@ export class EquipmentService {
   async findIdByName(name: string): Promise<number | null> {
     const equipment = await this.equipmentRepository.findOne({
       where: { name },
-      select: ['id'],
+      select: { id: true },
     });
     return equipment?.id || null;
   }
@@ -71,7 +71,7 @@ export class EquipmentService {
   async findNameById(id: number): Promise<string | null> {
     const equipment = await this.equipmentRepository.findOne({
       where: { id },
-      select: ['name'],
+      select: { name: true },
     });
     return equipment?.name || null;
   }

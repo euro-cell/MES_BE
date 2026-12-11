@@ -81,7 +81,7 @@ export class BomService {
   async findTemplateById(id: number) {
     const template = await this.bomTemplateRepo.findOne({
       where: { id },
-      relations: ['rows', 'rows.material'],
+      relations: { rows: { material: true } },
     });
 
     if (!template) {
@@ -92,7 +92,7 @@ export class BomService {
   }
 
   async updateTemplate(id: number, dto: UpdateBomTemplateDto) {
-    const template = await this.bomTemplateRepo.findOne({ where: { id }, relations: ['rows'] });
+    const template = await this.bomTemplateRepo.findOne({ where: { id }, relations: { rows: true } });
     if (!template) throw new NotFoundException('BOM 템플릿을 찾을 수 없습니다.');
 
     if (dto.name !== undefined) template.name = dto.name;
@@ -158,7 +158,7 @@ export class BomService {
   async findByProject(projectId: number) {
     const link = await this.projectBomRepo.findOne({
       where: { project: { id: projectId } },
-      relations: ['bomTemplate', 'bomTemplate.rows', 'bomTemplate.rows.material'],
+      relations: { bomTemplate: { rows: { material: true } } },
     });
 
     if (!link) throw new NotFoundException('연결된 BOM 템플릿이 없습니다.');
@@ -167,7 +167,7 @@ export class BomService {
   }
 
   async deleteTemplate(id: number): Promise<void> {
-    const template = await this.bomTemplateRepo.findOne({ where: { id }, relations: ['rows'] });
+    const template = await this.bomTemplateRepo.findOne({ where: { id }, relations: { rows: true } });
     if (!template) throw new NotFoundException('BOM 템플릿을 찾을 수 없습니다.');
 
     await this.projectBomRepo.delete({ bomTemplate: { id } });

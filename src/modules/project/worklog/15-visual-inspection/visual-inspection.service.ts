@@ -51,7 +51,7 @@ export class VisualInspectionService {
   async findWorklogById(worklogId: string) {
     const worklog = await this.worklogVisualInspectionRepository.findOne({
       where: { id: +worklogId },
-      relations: ['project'],
+      relations: { project: true },
     });
 
     if (!worklog) {

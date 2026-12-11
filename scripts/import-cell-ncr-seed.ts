@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
-import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
+import { SnakeNamingStrategy } from '../src/common/utils/snake-naming-strategy.util';
 import { CellNcr } from '../src/common/entities/cell/cell-ncr.entity';
 import { CellNcrDetail } from '../src/common/entities/cell/cell-ncr-detail.entity';
 import * as dotenv from 'dotenv';

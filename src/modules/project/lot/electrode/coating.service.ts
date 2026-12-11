@@ -78,7 +78,7 @@ export class CoatingService {
   async getCoatingLots(projectId: number) {
     const lots = await this.lotCoatingRepo.find({
       where: { project: { id: projectId } },
-      relations: ['worklogCoating', 'worklogSlurry'],
+      relations: { worklogCoating: true, worklogSlurry: true },
       order: { processDate: 'DESC' },
     });
 

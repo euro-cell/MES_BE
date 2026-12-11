@@ -97,7 +97,7 @@ export class WorklogV2Service {
 
     const worklogs = await this.worklogRepo.find({
       where,
-      relations: ['template'],
+      relations: { template: true },
       order: { manufactureDate: 'DESC', id: 'DESC' },
     });
     return worklogs.map((w) => ({
@@ -211,7 +211,7 @@ export class WorklogV2Service {
   }
 
   private async findProject(id: number) {
-    const project = await this.projectRepo.findOne({ where: { id }, relations: ['plan', 'plan.template', 'plan.template.items'] });
+    const project = await this.projectRepo.findOne({ where: { id }, relations: { plan: { template: { items: true } } } });
     if (!project) throw new NotFoundException('프로젝트를 찾을 수 없습니다.');
     return project;
   }
@@ -223,7 +223,7 @@ export class WorklogV2Service {
   }
 
   private async findWorklog(id: number) {
-    const worklog = await this.worklogRepo.findOne({ where: { id }, relations: ['project', 'template'] });
+    const worklog = await this.worklogRepo.findOne({ where: { id }, relations: { project: true, template: true } });
     if (!worklog?.project) throw new NotFoundException('작업일지를 찾을 수 없습니다.');
     return worklog;
   }

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { DataSource, Not } from 'typeorm';
-import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
+import { SnakeNamingStrategy } from '../src/common/utils/snake-naming-strategy.util';
 import { User } from '../src/common/entities/shared/user.entity';
 import * as bcrypt from 'bcrypt';
 import * as dotenv from 'dotenv';

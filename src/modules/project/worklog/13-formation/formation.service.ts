@@ -51,7 +51,7 @@ export class FormationService {
   async findWorklogById(worklogId: string) {
     const worklog = await this.worklogFormationRepository.findOne({
       where: { id: +worklogId },
-      relations: ['project'],
+      relations: { project: true },
     });
 
     if (!worklog) {

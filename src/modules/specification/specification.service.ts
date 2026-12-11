@@ -53,7 +53,7 @@ export class SpecificationService {
   async softDeleteSpecification(projectId: number) {
     const specification = await this.specificationRepository.findOne({
       where: { project: { id: projectId } },
-      relations: ['project'],
+      relations: { project: true },
     });
 
     if (!specification) {

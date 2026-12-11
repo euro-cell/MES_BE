@@ -31,7 +31,7 @@ export class DashboardService {
   async getSummary(): Promise<DashboardSummaryItem[]> {
     const projects = await this.projectRepository.find({
       order: { id: 'DESC' },
-      relations: ['plan', 'customer'],
+      relations: { plan: true, customer: true },
     });
 
     if (projects.length === 0) {

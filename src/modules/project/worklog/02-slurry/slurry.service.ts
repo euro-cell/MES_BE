@@ -56,7 +56,7 @@ export class SlurryService {
   async findWorklogById(worklogId: string) {
     const worklog = await this.worklogSlurryRepository.findOne({
       where: { id: +worklogId },
-      relations: ['project'],
+      relations: { project: true },
     });
 
     if (!worklog) {
@@ -101,7 +101,7 @@ export class SlurryService {
   async getLots(projectId: number) {
     const worklogs = await this.worklogSlurryRepository.find({
       where: { project: { id: projectId } },
-      select: ['lot', 'solidContent', 'viscosityAfterStabilization'],
+      select: { lot: true, solidContent: true, viscosityAfterStabilization: true },
       order: { createdAt: 'ASC' },
     });
 

@@ -85,7 +85,7 @@ export class MaterialService {
   }
 
   async findByMaterialProduction() {
-    const projects = await this.projectRepository.find({ order: { id: 'DESC' }, relations: ['projectMaterials'] });
+    const projects = await this.projectRepository.find({ order: { id: 'DESC' }, relations: { projectMaterials: true } });
     const result = projects.map((p) => ({
       id: p.id,
       name: p.name,
@@ -296,7 +296,7 @@ export class MaterialService {
     const skip = (page - 1) * limit;
     const [data, total] = await this.materialHistoryRepository.findAndCount({
       where: { process },
-      relations: ['material'],
+      relations: { material: true },
       order: { updatedAt: 'DESC' },
       skip,
       take: limit,

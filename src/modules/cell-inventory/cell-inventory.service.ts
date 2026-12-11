@@ -89,7 +89,7 @@ export class CellInventoryService {
 
   async getStatistics(): Promise<ProjectStatisticsDto[]> {
     const cells = await this.cellInventoryRepository.find({
-      select: ['projectName', 'projectNo', 'grade', 'isShipped'],
+      select: { projectName: true, projectNo: true, grade: true, isShipped: true },
       order: { projectName: 'ASC', projectNo: 'ASC', grade: 'ASC' },
     });
 
@@ -201,7 +201,7 @@ export class CellInventoryService {
     }
 
     const cells = await this.cellInventoryRepository.find({
-      select: ['storageLocation', 'isShipped'],
+      select: { storageLocation: true, isShipped: true },
       where: { isShipped: false },
     });
 
@@ -654,7 +654,7 @@ export class CellInventoryService {
 
     // 고유한 프로젝트명 목록 조회 (projectNo가 달라도 projectName이 같으면 하나로)
     const allCells = await this.cellInventoryRepository.find({
-      select: ['projectName'],
+      select: { projectName: true },
     });
 
     const uniqueProjectNames = [...new Set(allCells.map((c) => c.projectName))].sort();
@@ -909,7 +909,7 @@ export class CellInventoryService {
     }>
   > {
     const cells = await this.cellInventoryRepository.find({
-      select: ['projectName', 'projectNo', 'grade', 'isShipped'],
+      select: { projectName: true, projectNo: true, grade: true, isShipped: true },
       order: { projectName: 'ASC', projectNo: 'ASC' },
     });
 

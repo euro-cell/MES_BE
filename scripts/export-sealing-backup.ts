@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
-import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
+import { SnakeNamingStrategy } from '../src/common/utils/snake-naming-strategy.util';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as dotenv from 'dotenv';

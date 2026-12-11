@@ -60,7 +60,7 @@ export class NotchingService {
   async findWorklogById(worklogId: string) {
     const worklog = await this.worklogNotchingRepository.findOne({
       where: { id: +worklogId },
-      relations: ['project'],
+      relations: { project: true },
     });
 
     if (!worklog) {
@@ -104,7 +104,7 @@ export class NotchingService {
   async getLots(projectId: number): Promise<{ cathodeLots: string[]; anodeLots: string[] }> {
     const worklogs = await this.worklogNotchingRepository.find({
       where: { project: { id: projectId } },
-      select: ['notchingLot1', 'notchingLot2', 'notchingLot3', 'notchingLot4', 'notchingLot5'],
+      select: { notchingLot1: true, notchingLot2: true, notchingLot3: true, notchingLot4: true, notchingLot5: true },
     });
 
     const cathodeLots = new Set<string>();

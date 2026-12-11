@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
+import { SnakeNamingStrategy } from './common/utils/snake-naming-strategy.util';
 import * as dotenv from 'dotenv';
 
 dotenv.config();

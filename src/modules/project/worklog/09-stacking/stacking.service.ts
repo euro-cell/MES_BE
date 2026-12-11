@@ -51,7 +51,7 @@ export class StackingService {
   async findWorklogById(worklogId: string) {
     const worklog = await this.worklogStackingRepository.findOne({
       where: { id: +worklogId },
-      relations: ['project'],
+      relations: { project: true },
     });
 
     if (!worklog) {

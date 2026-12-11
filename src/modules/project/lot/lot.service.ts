@@ -105,7 +105,7 @@ export class LotService {
     // 1. Formation Lot 조회
     const formationLot = await this.lotFormationRepo.findOne({
       where: { lot },
-      relations: ['project', 'lotSealing'],
+      relations: { project: true, lotSealing: true },
       select: {
         project: { id: true, name: true },
         lotSealing: { id: true, lot: true, weldingLot: true, pouchLot: true, fillingDate: true, electrolyteLot: true },
@@ -132,7 +132,7 @@ export class LotService {
     if (lotWelding?.stackingLot) {
       lotStacking = await this.lotStackingRepo.findOne({
         where: { lot: lotWelding.stackingLot },
-        relations: ['worklogStacking'],
+        relations: { worklogStacking: true },
       });
 
       // 4. jrRange 매칭하여 cathode/anode/separator lot 추출
@@ -211,7 +211,7 @@ export class LotService {
     if (matchedJr?.cathodeLot) {
       const notching = await this.lotNotchingRepo.findOne({
         where: { lot: matchedJr.cathodeLot },
-        relations: ['lotPress', 'lotPress.lotCoating', 'lotPress.lotCoating.worklogSlurry'],
+        relations: { lotPress: { lotCoating: { worklogSlurry: true } } },
       });
 
       if (notching) {
@@ -235,7 +235,7 @@ export class LotService {
     if (matchedJr?.anodeLot) {
       const notching = await this.lotNotchingRepo.findOne({
         where: { lot: matchedJr.anodeLot },
-        relations: ['lotPress', 'lotPress.lotCoating', 'lotPress.lotCoating.worklogSlurry'],
+        relations: { lotPress: { lotCoating: { worklogSlurry: true } } },
       });
 
       if (notching) {
@@ -422,7 +422,7 @@ export class LotService {
       // Stacking - separator
       const stacking = await this.lotStackingRepo.findOne({
         where: { lot },
-        relations: ['worklogStacking'],
+        relations: { worklogStacking: true },
       });
       if (stacking?.worklogStacking) {
         const worklog = stacking.worklogStacking;
@@ -455,7 +455,7 @@ export class LotService {
       // Welding - leadTab, piTape
       const welding = await this.lotWeldingRepo.findOne({
         where: { lot },
-        relations: ['worklogWelding'],
+        relations: { worklogWelding: true },
       });
       if (welding?.worklogWelding) {
         const worklog = welding.worklogWelding;
@@ -488,7 +488,7 @@ export class LotService {
       // Sealing - pouch
       const sealing = await this.lotSealingRepo.findOne({
         where: { lot },
-        relations: ['worklogSealing', 'worklogFilling'],
+        relations: { worklogSealing: true, worklogFilling: true },
       });
       if (sealing?.worklogSealing?.pouchLot) {
         const info = await getMaterialInfo(sealing.worklogSealing.pouchLot);

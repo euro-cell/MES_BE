@@ -16,13 +16,13 @@ export class ProcessTemplateService {
 
   async findAll() {
     return this.templateRepository.find({
-      relations: ['items'],
+      relations: { items: true },
       order: { updatedAt: 'DESC' },
     });
   }
 
   async findOne(id: number) {
-    const template = await this.templateRepository.findOne({ where: { id }, relations: ['items'] });
+    const template = await this.templateRepository.findOne({ where: { id }, relations: { items: true } });
     if (!template) throw new NotFoundException('공정 템플릿을 찾을 수 없습니다.');
     return template;
   }

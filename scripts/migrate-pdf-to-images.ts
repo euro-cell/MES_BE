@@ -8,7 +8,7 @@
 import { DataSource } from 'typeorm';
 import { join } from 'path';
 import { existsSync } from 'fs';
-import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
+import { SnakeNamingStrategy } from '../src/common/utils/snake-naming-strategy.util';
 import { convertPdfToImages } from '../src/common/utils/pdf-converter.util';
 import { DrawingVersion } from '../src/common/entities/drawing/drawing-version.entity';
 import { Drawing } from '../src/common/entities/drawing/drawing.entity';

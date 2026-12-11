@@ -85,7 +85,7 @@ export class NotchingService {
   async getNotchingLots(projectId: number) {
     const lots = await this.lotNotchingRepo.find({
       where: { project: { id: projectId } },
-      relations: ['worklogNotching'],
+      relations: { worklogNotching: true },
       order: { processDate: 'DESC' },
     });
 

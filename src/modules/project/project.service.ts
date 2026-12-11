@@ -15,7 +15,7 @@ export class ProjectService {
   ) {}
 
   async findAll() {
-    const projects = await this.projectRepository.find({ order: { id: 'DESC' }, relations: ['plan', 'customer'] });
+    const projects = await this.projectRepository.find({ order: { id: 'DESC' }, relations: { plan: true, customer: true } });
     return projects.map(({ plan, customer, ...rest }) => ({
       ...rest,
       customerName: customer?.name ?? null,
@@ -96,7 +96,7 @@ export class ProjectService {
   }
 
   async update(id: number, dto: UpdateProjectDto) {
-    const project = await this.projectRepository.findOne({ where: { id }, relations: ['customer'] });
+    const project = await this.projectRepository.findOne({ where: { id }, relations: { customer: true } });
     if (!project) {
       throw new NotFoundException(`ID ${id}번 프로젝트 항목을 찾을 수 없습니다.`);
     }
@@ -159,7 +159,7 @@ export class ProjectService {
   async getSpecificationSummary() {
     const projects = await this.projectRepository.find({
       select: { id: true, name: true },
-      relations: ['projectSpecifications', 'projectMaterials', 'projectBoms'],
+      relations: { projectSpecifications: true, projectMaterials: true, projectBoms: true },
       order: { id: 'DESC' },
     });
 

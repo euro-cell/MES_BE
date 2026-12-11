@@ -40,7 +40,7 @@ export class MenuAccessService {
     const allMenus = await this.menuRepo.find();
     const sortedMenus = this.sortMenusAsTree(allMenus);
 
-    const perms = await this.permRepo.find({ relations: ['user', 'menu'] });
+    const perms = await this.permRepo.find({ relations: { user: true, menu: true } });
 
     const result = users.map((user) => {
       const userMenus: Record<string, { canCreate: boolean; canUpdate: boolean; canDelete: boolean }> = {};
@@ -74,7 +74,7 @@ export class MenuAccessService {
 
         let record = await this.permRepo.findOne({
           where: { user: { id: dbUser.id }, menu: { id: menu.id } },
-          relations: ['user', 'menu'],
+          relations: { user: true, menu: true },
         });
 
         if (!record) {
@@ -99,7 +99,7 @@ export class MenuAccessService {
     const allMenus = await this.menuRepo.find();
     const sortedMenus = this.sortMenusAsTree(allMenus);
 
-    const permissions = await this.rolePermRepo.find({ relations: ['menu'] });
+    const permissions = await this.rolePermRepo.find({ relations: { menu: true } });
 
     const allRoles: UserRole[] = [UserRole.ADMIN, UserRole.CEO, UserRole.DIRECTOR, UserRole.MANAGER, UserRole.ASSISTANT, UserRole.STAFF];
 
@@ -137,7 +137,7 @@ export class MenuAccessService {
         const menu = allMenus.find((m) => m.name === menuName);
         if (!menu) continue;
 
-        let record = await this.rolePermRepo.findOne({ where: { menu: { id: menu.id }, role }, relations: ['menu'] });
+        let record = await this.rolePermRepo.findOne({ where: { menu: { id: menu.id }, role }, relations: { menu: true } });
 
         if (!record) {
           record = this.rolePermRepo.create({ menu, role });

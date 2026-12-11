@@ -81,7 +81,7 @@ export class PressService {
   async getPressLots(projectId: number) {
     const lots = await this.lotPressRepo.find({
       where: { project: { id: projectId } },
-      relations: ['worklogPress', 'lotCoating', 'lotCoating.worklogCoating'],
+      relations: { worklogPress: true, lotCoating: { worklogCoating: true } },
       order: { processDate: 'DESC' },
     });
 

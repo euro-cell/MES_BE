@@ -34,7 +34,7 @@ export class WorklogExportService {
   async export(worklogIds: number[]): Promise<{ buffer: Buffer; filename: string }> {
     const worklogs = await this.worklogRepo.find({
       where: { id: In(worklogIds) },
-      relations: ['project', 'template'],
+      relations: { project: true, template: true },
       order: { manufactureDate: 'ASC', id: 'ASC' },
     });
     if (worklogs.length !== worklogIds.length || worklogs.some((w) => !w.project)) {

@@ -61,13 +61,13 @@ export class PermissionGuard implements CanActivate {
 
         const userPerm = await this.userPermRepo.findOne({
           where: { user: { id: user.id }, menu: { id: menu.id } },
-          relations: ['menu', 'user'],
+          relations: { menu: true, user: true },
         });
         if (userPerm && userPerm[`can${capitalize(requiredPerm.action)}`]) return true;
 
         const rolePerm = await this.rolePermRepo.findOne({
           where: { role: user.role, menu: { id: menu.id } },
-          relations: ['menu'],
+          relations: { menu: true },
         });
         if (rolePerm && rolePerm[`can${capitalize(requiredPerm.action)}`]) return true;
 

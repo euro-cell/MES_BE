@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
-import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
+import { SnakeNamingStrategy } from '../src/common/utils/snake-naming-strategy.util';
 import { Material } from '../src/common/entities/material/material.entity';
 import { MaterialHistory } from '../src/common/entities/material/material-history.entity';
 import * as dotenv from 'dotenv';

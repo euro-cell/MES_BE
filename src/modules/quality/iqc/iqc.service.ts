@@ -28,7 +28,7 @@ export class IqcService {
   async findAll(projectId: number) {
     const iqcs = await this.iqcRepository.find({
       where: { project: { id: projectId } },
-      relations: ['results', 'coaRefs', 'images', 'files'],
+      relations: { results: true, coaRefs: true, images: true, files: true },
       order: { createdAt: 'ASC', coaRefs: { order: 'ASC' } },
     });
 
@@ -38,7 +38,7 @@ export class IqcService {
   async findOne(id: number) {
     const iqc = await this.iqcRepository.findOne({
       where: { id },
-      relations: ['project', 'results', 'coaRefs', 'images', 'files'],
+      relations: { project: true, results: true, coaRefs: true, images: true, files: true },
       order: { coaRefs: { order: 'ASC' } },
     });
 
@@ -135,7 +135,7 @@ export class IqcService {
 
       return manager.findOneOrFail(IQC, {
         where: { id: savedIqc.id },
-        relations: ['project', 'results', 'coaRefs', 'images', 'files'],
+        relations: { project: true, results: true, coaRefs: true, images: true, files: true },
         order: { coaRefs: { order: 'ASC' } },
       });
     });
@@ -145,7 +145,7 @@ export class IqcService {
     return this.dataSource.transaction(async (manager) => {
       const iqc = await manager.findOne(IQC, {
         where: { id },
-        relations: ['results', 'coaRefs', 'images'],
+        relations: { results: true, coaRefs: true, images: true },
       });
 
       if (!iqc) {
@@ -225,7 +225,7 @@ export class IqcService {
 
       return manager.findOneOrFail(IQC, {
         where: { id },
-        relations: ['project', 'results', 'coaRefs', 'images', 'files'],
+        relations: { project: true, results: true, coaRefs: true, images: true, files: true },
         order: { coaRefs: { order: 'ASC' } },
       });
     });

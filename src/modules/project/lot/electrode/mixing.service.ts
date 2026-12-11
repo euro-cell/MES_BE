@@ -71,7 +71,7 @@ export class MixingService {
   async getMixingLots(projectId: number) {
     const lots = await this.lotMixingRepo.find({
       where: { project: { id: projectId } },
-      relations: ['worklogBinder', 'worklogSlurry'],
+      relations: { worklogBinder: true, worklogSlurry: true },
       order: { processDate: 'DESC' },
     });
 

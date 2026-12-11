@@ -51,7 +51,7 @@ export class StatusService {
   async getStatusData(projectId: number) {
     const projectPlan = await this.projectPlanRepository.findOne({
       where: { project: { id: projectId } },
-      relations: ['project'],
+      relations: { project: true },
     });
 
     if (!projectPlan) {
@@ -322,7 +322,7 @@ export class StatusService {
     // 1. 프로젝트 정보 조회
     const productionPlan = await this.projectPlanRepository.findOne({
       where: { project: { id: projectId } },
-      relations: ['project'],
+      relations: { project: true },
     });
 
     if (!productionPlan) {
@@ -397,7 +397,7 @@ export class StatusService {
   async exportAssemblyStatus(projectId: number): Promise<{ file: StreamableFile; productionName: string }> {
     const productionPlan = await this.projectPlanRepository.findOne({
       where: { project: { id: projectId } },
-      relations: ['project'],
+      relations: { project: true },
     });
 
     if (!productionPlan) {
@@ -459,7 +459,7 @@ export class StatusService {
   async exportFormationStatus(projectId: number): Promise<{ file: StreamableFile; productionName: string }> {
     const productionPlan = await this.projectPlanRepository.findOne({
       where: { project: { id: projectId } },
-      relations: ['project'],
+      relations: { project: true },
     });
 
     if (!productionPlan) {

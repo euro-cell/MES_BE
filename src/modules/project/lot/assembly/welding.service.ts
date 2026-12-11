@@ -175,7 +175,7 @@ export class WeldingService {
   async getWeldingLots(projectId: number) {
     const lots = await this.lotWeldingRepo.find({
       where: { project: { id: projectId } },
-      relations: ['worklogWelding'],
+      relations: { worklogWelding: true },
       order: { processDate: 'DESC' },
     });
 

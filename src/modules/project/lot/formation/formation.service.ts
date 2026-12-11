@@ -121,7 +121,7 @@ export class FormationLotService {
           lotSealing: { id: sealingLot.id },
           project: { id: projectId },
         },
-        relations: ['worklogFormation', 'worklogGrading'],
+        relations: { worklogFormation: true, worklogGrading: true },
       });
 
       if (existsFormation) {
@@ -529,7 +529,7 @@ export class FormationLotService {
   async getFormationLots(projectId: number) {
     const lots = await this.lotFormationRepo.find({
       where: { project: { id: projectId } },
-      relations: ['lotSealing', 'worklogFormation'],
+      relations: { lotSealing: true, worklogFormation: true },
       order: { lot: 'ASC' },
     });
 

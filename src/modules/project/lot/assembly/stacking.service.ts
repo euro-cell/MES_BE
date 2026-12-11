@@ -130,7 +130,7 @@ export class StackingService {
               lot: lotNumber,
               project: { id: projectId },
             },
-            relations: ['worklogStacking'],
+            relations: { worklogStacking: true },
           });
 
           if (!exists) {
@@ -182,7 +182,7 @@ export class StackingService {
   async getStackingLots(projectId: number) {
     const lots = await this.lotStackingRepo.find({
       where: { project: { id: projectId } },
-      relations: ['worklogStacking'],
+      relations: { worklogStacking: true },
       order: { processDate: 'DESC', lot: 'DESC' },
     });
 

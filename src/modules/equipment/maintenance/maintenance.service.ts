@@ -24,7 +24,7 @@ export class MaintenanceService {
   async findAll(equipmentId?: number) {
     const maintenances = await this.maintenanceRepository.find({
       where: equipmentId ? { equipmentId } : {},
-      relations: ['equipment'],
+      relations: { equipment: true },
       order: { inspectionDate: 'ASC' },
     });
 

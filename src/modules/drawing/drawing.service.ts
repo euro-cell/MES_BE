@@ -55,7 +55,7 @@ export class DrawingService {
   async findOne(id: number) {
     const drawing = await this.drawingRepository.findOne({
       where: { id, deletedAt: IsNull() },
-      relations: ['versions'],
+      relations: { versions: true },
     });
 
     if (!drawing) {
@@ -313,7 +313,7 @@ export class DrawingService {
   async removeVersion(drawingId: number, versionId: number) {
     const drawing = await this.drawingRepository.findOne({
       where: { id: drawingId, deletedAt: IsNull() },
-      relations: ['versions'],
+      relations: { versions: true },
     });
 
     if (!drawing) {
