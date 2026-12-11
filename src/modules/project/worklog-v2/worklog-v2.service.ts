@@ -63,6 +63,8 @@ export class WorklogV2Service {
           hasActiveTemplate: activeTemplates.some((t) => t.processCode === code),
         };
       }),
+      // 작업일지 공정을 선택하지 않은 항목. FE가 기존 작업일지 화면과 연결한다.
+      unlinkedItems: items.filter((item) => !item.processCodes?.length).map(({ group, name }) => ({ group, name })),
     };
   }
 
