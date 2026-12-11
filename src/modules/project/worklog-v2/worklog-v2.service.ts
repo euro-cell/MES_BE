@@ -59,12 +59,14 @@ export class WorklogV2Service {
         return {
           code,
           name: processes.find((p) => p.code === code)!.name,
+          // 공정이 여러 항목에 연결되면 가장 앞 항목의 순서를 쓴다.
+          order: own[0].order,
           types: [...new Set(own.flatMap((item) => item.types ?? []))],
           hasActiveTemplate: activeTemplates.some((t) => t.processCode === code),
         };
       }),
       // 작업일지 공정을 선택하지 않은 항목. FE가 기존 작업일지 화면과 연결한다.
-      unlinkedItems: items.filter((item) => !item.processCodes?.length).map(({ group, name }) => ({ group, name })),
+      unlinkedItems: items.filter((item) => !item.processCodes?.length).map(({ group, name, order }) => ({ group, name, order })),
     };
   }
 
