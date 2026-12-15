@@ -28,7 +28,6 @@ import { ProcessTemplateModule } from '../modules/process-template/process-templ
 import { WorklogSettingsModule } from '../modules/worklog-settings/worklog-settings.module';
 import { RequestLoggerMiddleware } from '../common/middleware/request-logger.middleware';
 import { SessionRefreshMiddleware } from '../common/middleware/session-refresh.middleware';
-import { UniverViewerProxyMiddleware } from '../common/middleware/univer-viewer-proxy.middleware';
 
 @Module({
   imports: [
@@ -69,7 +68,6 @@ import { UniverViewerProxyMiddleware } from '../common/middleware/univer-viewer-
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(UniverViewerProxyMiddleware).forRoutes('*');
     consumer.apply(RequestLoggerMiddleware, SessionRefreshMiddleware).forRoutes('*');
   }
 }

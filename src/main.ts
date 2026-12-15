@@ -9,7 +9,6 @@ import { setupSwagger } from './common/configs/swagger.config';
 import { createCorsConfig } from './common/configs/cors.config';
 import { createSessionConfig } from './common/configs/session.config';
 import { createDefaultJsonParser } from './common/configs/body-parser.config';
-import { relayUniverViewerUpgrades } from './common/configs/univer-viewer.config';
 import { ClassSerializerInterceptor, ValidationPipe } from '@nestjs/common';
 
 async function bootstrap() {
@@ -35,7 +34,6 @@ async function bootstrap() {
   setupSwagger(app);
 
   await app.listen(PORT ?? 3000, '0.0.0.0');
-  relayUniverViewerUpgrades(app.getHttpServer());
   console.log('🚀 Server ON: ', await app.getUrl());
 }
 bootstrap();
