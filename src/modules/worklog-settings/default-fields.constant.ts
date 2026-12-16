@@ -156,6 +156,14 @@ export const DEFAULT_PROCESS_FIELDS: Record<string, { groups: DefaultFieldGroup[
         groupKey: 'materials',
       },
       {
+        key: 'materialProductName',
+        label: '품명',
+        type: WorklogFieldType.TEXT,
+        section: '자재 투입',
+        displayOrder: 17,
+        groupKey: 'materials',
+      },
+      {
         key: 'materialRatio',
         label: '조성',
         type: WorklogFieldType.NUMBER,
