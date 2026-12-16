@@ -14,6 +14,7 @@ import { WorklogTemplateStatus } from '../../../common/enums/worklog.enum';
 import { buildFormSections, PROJECT_NO_KEY, WorklogValues } from './worklog-form.util';
 import { REQUIRED_COLUMNS, validateValues } from './worklog-values.util';
 import { applyWorklogValues, toWorklogValues } from './worklog-record.util';
+import { getElectrodeType } from './worklog-electrode.util';
 
 /** 원통형 공용 작업일지: 공정 조회, 폼 정의, CRUD */
 @Injectable()
@@ -105,6 +106,7 @@ export class WorklogV2Service {
       processCode: w.processCode,
       manufactureDate: w.manufactureDate,
       productionLot: w.productionLot,
+      electrodeType: getElectrodeType(w),
       worker: w.worker,
       writer: w.writer,
       line: w.line,
